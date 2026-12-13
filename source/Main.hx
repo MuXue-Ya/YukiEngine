@@ -1,0 +1,419 @@
+package;
+
+import debug.FPSCounter;
+import flixel.graphics.FlxGraphic;
+import flixel.FlxGame;
+import flixel.FlxState;
+import haxe.io.Path;
+import openfl.Assets;
+import openfl.Lib;
+import openfl.display.Sprite;
+import openfl.events.Event;
+import openfl.display.StageScaleMode;
+import lime.app.Application;
+#if mobile
+import mobile.backend.MobileUtil;
+#end
+import states.TitleState;
+#if linux
+import lime.graphics.Image;
+#end
+// crash handler stuff
+#if CRASH_HANDLER
+import openfl.events.UncaughtErrorEvent;
+import haxe.CallStack;
+import haxe.io.Path;
+#end
+
+#if linux
+@:cppInclude('./external/gamemode_client.h')
+@:cppFileCode('
+	#define GAMEMODE_AUTO
+')
+#end
+class Main extends Sprite
+{
+	var game = {
+		width: 1280, // WINDOW width
+		height: 720, // WINDOW height
+		initialState: TitleState, // initial game state
+		zoom: -1.0, // game state bounds
+		framerate: 60, // default framerate
+		skipSplash: true, // if the default flixel splash screen should be skipped
+		startFullscreen: false // if the game should start at fullscreen mode
+	};
+
+	public static var fpsVar:FPSCounter;
+
+	// You can pretty much ignore everything from here on - your code should go in your states.
+
+	public static function main():Void
+	{
+		Lib.current.addChild(new Main());
+	}
+
+	public function new()
+	{
+		super();
+
+		// ===== GC 调参: hxcpp 裸默认在 300-450MB 堆+10-20MB/s 分配率下 0.4-1.1s/次 GC(P90 暂停 43ms)≈尖帧风暴 =====
+		// 拉大余量换平滑: 预计 GC 频率降 5-10x; 代价=堆多占 100-300MB(5GB 机器可承受)
+		// 第二轮(实测 perf_log): 打歌时堆 400-570MB、每 ~15s 一次回收 130-160MB、单次停顿 60-90ms(音频同时静音)。
+		// 抬到 96MB 后回收间隔约翻倍(每次仍 ~60-90ms, 但次数减半) → 每分钟总停顿明显下降。
+		// 第七轮(实测 perf_log, 61fps 基线): 打歌中仍有两类内存停顿 ——
+		//   ① 进歌头 2 秒 "堆+103.7MB" 那帧 待=84ms(连带后面两帧 80/90ms), 就是现扩堆;
+		//   ② 每 ~20s 一次 12~17ms 的小回收。
+		// 把空闲余量再抬一档, 让堆在【加载屏】里就长到位, 打歌中不再现扩; 同时回收次数再降一半。
+		// 代价: 预留多占 ~64MB(曲2 实测堆 345MB → 预留约 505MB, 5GB 机器可承受)。
+		#if cpp
+		cpp.vm.Gc.setMinimumFreeSpace(160 * 1024 * 1024);	// 96 → 160MB: 空闲低于此值才 GC/扩堆
+		cpp.vm.Gc.setTargetFreeSpacePercentage(50);			// 40 → 50%: 每次扩得更整, 扩的次数更少
+		#end
+
+        #if mobile
+		StorageSystem.getPermissions();
+		StorageSystem.migrateLegacyDirectory();
+		var __dataDir:String = StorageSystem.getDirectory();
+		try
+		{
+			if (!FileSystem.exists(__dataDir)) FileSystem.createDirectory(__dataDir);
+			Sys.setCwd(__dataDir);
+		}
+		catch (e:Dynamic)
+		{
+			PopUp.showAlert("Storage Error", "Cannot access storage. Please grant permission and restart the game.", "OK");
+			lime.system.System.exit(0);
+		}
+		// 真实触屏按下时刻登记(配合 lime-modified 的 timestamp 透传, 供异步判定使用)
+		mobile.backend.input.TouchPressTime.init();
+
+		// 运行日志环: 接管全局 trace, 崩溃报告会附带最近 600 行
+		backend.DebugLog.init();
+
+		FlxG.signals.preUpdate.add(function()
+		{
+			MobileUtil.updateInputMethod();
+		});
+
+		// 性能探测点: 默认关闭(只保留崩溃处理器写 crash/*.txt), 关闭时不注册每帧信号
+		backend.PerfProbe.init();
+		if (backend.PerfProbe.enabled)
+		{
+			FlxG.signals.preUpdate.add(function() { backend.PerfProbe.onPreUpdate(); });
+			FlxG.signals.postUpdate.add(function() { backend.PerfProbe.onPostUpdate(); });
+			FlxG.signals.preDraw.add(function() { backend.PerfProbe.onPreDraw(); });
+			FlxG.signals.postDraw.add(function() { backend.PerfProbe.onPostDraw(); });
+		}
+		#end
+
+		if (stage != null)
+		{
+			init();
+		}
+		else
+		{
+			addEventListener(Event.ADDED_TO_STAGE, init);
+		}
+	}
+
+	private function init(?E:Event):Void
+	{
+		if (hasEventListener(Event.ADDED_TO_STAGE))
+		{
+			removeEventListener(Event.ADDED_TO_STAGE, init);
+		}
+
+		setupGame();
+	}
+
+	private function setupGame():Void
+	{
+		#if desktop
+		var stageWidth:Int = Lib.current.stage.stageWidth;
+		var stageHeight:Int = Lib.current.stage.stageHeight;
+
+		if (game.zoom == -1.0)
+		{
+			var ratioX:Float = stageWidth / game.width;
+			var ratioY:Float = stageHeight / game.height;
+			game.zoom = Math.min(ratioX, ratioY);
+			game.width = Math.ceil(stageWidth / game.zoom);
+			game.height = Math.ceil(stageHeight / game.zoom);
+		}
+		#end
+
+		#if LUA_ALLOWED Lua.set_callbacks_function(cpp.Callable.fromStaticFunction(psychlua.CallbackHandler.call)); #end
+		Controls.instance = new Controls();
+		ClientPrefs.loadDefaultKeys();
+		#if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
+		addChild(new FlxGame(game.width, game.height, game.initialState, #if (flixel < "5.0.0") game.zoom, #end game.framerate, game.framerate,
+			game.skipSplash, game.startFullscreen));
+
+		fpsVar = new FPSCounter(10, 3, 0xFFFFFF);
+		addChild(fpsVar);
+		Lib.current.stage.align = "tl";
+		Lib.current.stage.scaleMode = StageScaleMode.NO_SCALE;
+		if (fpsVar != null)
+		{
+			fpsVar.visible = ClientPrefs.data.showFPS;
+		}
+
+		#if linux
+		var icon = Image.fromFile("icon.png");
+		Lib.current.stage.window.setIcon(icon);
+		#end
+
+		#if html5
+		FlxG.autoPause = false;
+		FlxG.mouse.visible = false;
+		#end
+
+		#if android
+		FlxG.android.preventDefaultKeys = [BACK];
+		#end
+
+		#if CRASH_HANDLER
+		Lib.current.loaderInfo.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, onCrash);
+		#end
+
+		#if DISCORD_ALLOWED
+		DiscordClient.prepare();
+		#end
+
+		// shader coords fix
+		FlxG.signals.gameResized.add(function(w, h)
+		{
+			if (FlxG.cameras != null)
+			{
+				for (cam in FlxG.cameras.list)
+				{
+					if (cam != null && cam.filters != null)
+						resetSpriteCache(cam.flashSprite);
+				}
+			}
+
+			if (FlxG.game != null)
+				resetSpriteCache(FlxG.game);
+		});
+	}
+
+	static function resetSpriteCache(sprite:Sprite):Void
+	{
+		@:privateAccess {
+			sprite.__cacheBitmap = null;
+			sprite.__cacheBitmapData = null;
+		}
+	}
+
+	// Code was entirely made by sqirra-rng for their fnf engine named "Izzy Engine", big props to them!!!
+	// very cool person for real they don't get enough credit for their work
+	#if CRASH_HANDLER
+	// ===== 崩溃报告辅助: 列出缺帧精灵 =====
+	static var nulFound:Int = 0;	// 缺帧精灵已记录条数(限制报告体积)
+
+	static function collectNullFrameSprites():String
+	{
+		nulFound = 0;
+		var sb:StringBuf = new StringBuf();
+		walkState(FlxG.state, "state", sb, 0);
+		return sb.toString();
+	}
+
+	static function walkState(obj:Dynamic, path:String, sb:StringBuf, depth:Int):Void
+	{
+		if (obj == null || depth > 8 || nulFound >= 40) return;
+		var mem:Array<Dynamic> = Reflect.field(obj, 'members');
+		if (mem == null) return;
+		for (i in 0...mem.length)
+		{
+			var m:Dynamic = mem[i];
+			if (m == null) continue;
+			var cls:String = "?";
+			try { cls = Type.getClassName(Type.getClass(m)); } catch (e:Dynamic) {}
+			var child:String = path + '/' + i + ':' + cls;
+			var subMem:Array<Dynamic> = null;
+			try { subMem = Reflect.field(m, 'members'); } catch (e:Dynamic) {}
+			if (subMem != null)
+			{
+				walkState(m, child, sb, depth + 1);
+				continue;
+			}
+			if (!Std.isOfType(m, flixel.FlxSprite)) continue;
+			var spr:FlxSprite = cast m;
+			if (spr.frames == null && nulFound < 40)
+			{
+				nulFound++;
+				sb.add('  - ' + child + (spr.visible ? '' : ' (hidden)') + '\n');
+			}
+		}
+	}
+
+	function onCrash(e:UncaughtErrorEvent):Void
+	{
+		var errMsg:String = "";
+		var path:String;
+		var callStack:Array<StackItem> = CallStack.exceptionStack(true);
+		var dateNow:String = Date.now().toString();
+
+		dateNow = dateNow.replace(" ", "_");
+		dateNow = dateNow.replace(":", "'");
+
+		path = "crash/" + "YukiEngine_" + dateNow + ".txt";
+
+		var errorStr:String = Std.string(e.error);
+		var firstStack:String = '';
+		var stackStr:String = '';
+
+		for (stackItem in callStack)
+		{
+			switch (stackItem)
+			{
+				case FilePos(si, file, line, column):
+					var prefix:String = '';
+					if (si != null)
+						prefix = Std.string(si) + " / ";
+					// E1: 原先同一作用域里声明了两次 lineStr(release 会编译报错)
+					var lineStr:String = "  at " + prefix + file + " (line " + line + ")";
+					stackStr += lineStr + "\n";
+					if (firstStack == '') firstStack = prefix + file + " (line " + line + ")";
+				default:
+					Sys.println(stackItem);
+			}
+		}
+
+		errMsg += "====== YukiEngine 崩溃报告 / Crash Report ======\n\n";
+		errMsg += "时间 / Time: " + Date.now().toString() + "\n";
+		errMsg += "版本 / Version: YukiEngine v0.01 (based on Psych Engine 0.7.3 Mobile)\n";
+
+		#if mobile
+		// 设备信息(读系统属性, 失败则跳过)
+		var devModel:String = '';
+		var devAndroid:String = '';
+		try {
+			var inp = sys.io.File.read("/system/build.prop", false);
+			// E2: 原先 while(true) 从不读流、line 从未赋值 → 崩溃处理直接死循环卡死
+			try {
+				while (!inp.eof())
+				{
+					var line:String = inp.readLine();
+					if (devModel == '' && StringTools.startsWith(line, "ro.product.model="))
+						devModel = line.substr("ro.product.model=".length).trim();
+					else if (devAndroid == '' && StringTools.startsWith(line, "ro.build.version.release="))
+						devAndroid = line.substr("ro.build.version.release=".length).trim();
+					if (devModel != '' && devAndroid != '') break;	// 两个字段都拿到就提前收工
+				}
+			} catch (eRead:Dynamic) {}	// eof/IO 异常都兜住, 保证 close
+			inp.close();
+		} catch (devE:Dynamic) {}
+		errMsg += "设备 / Device: " + (devModel != '' ? devModel : 'unknown');
+		if (devAndroid != '') errMsg += " (Android " + devAndroid + ")";
+		errMsg += "\n";
+		#end
+
+		try {
+			errMsg += "当前界面 / Current State: " + Type.getClassName(Type.getClass(FlxG.state)) + "\n";
+			if (FlxG.state.subState != null)
+				errMsg += "子界面 / Substate: " + Type.getClassName(Type.getClass(FlxG.state.subState)) + "\n";
+		} catch (stE:Dynamic) {}
+		try {
+			if (Main.fpsVar != null)
+				errMsg += "帧数 / FPS: " + Main.fpsVar.currentFPS
+					+ " | 内存 / Memory: " + flixel.util.FlxStringUtil.formatBytes(Main.fpsVar.memoryMegas) + "\n";
+		} catch (fpsE:Dynamic) {}
+		#if MODS_ALLOWED
+		try {
+			var enabledMods:Array<String> = [];
+			for (m in Mods.parseList().enabled) enabledMods.push(m);
+			if (enabledMods.length > 0)
+				errMsg += "已启用Mod / Enabled Mods: " + enabledMods.join(', ') + "\n";
+		} catch (modE:Dynamic) {}
+		#end
+
+				// 运行环境: GC 水位 + 画面尺寸
+		try
+		{
+			#if cpp
+			errMsg += "GC: 当前=" + Math.round(cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_CURRENT) / 1048576)
+				+ "MB 预留=" + Math.round(cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_RESERVED) / 1048576)
+				+ "MB\n";
+			#end
+			errMsg += "画面 / Screen: " + (FlxG.stage != null ? FlxG.stage.stageWidth + "x" + FlxG.stage.stageHeight : "?")
+				+ " | 游戏分辨率: " + FlxG.width + "x" + FlxG.height + "\n";
+		} catch (envE:Dynamic) {}
+
+		// 打歌上下文
+		try
+		{
+			var ps:states.PlayState = states.PlayState.instance;
+			if (ps != null)
+			{
+				errMsg += "歌曲 / Song: " + (states.PlayState.SONG != null ? states.PlayState.SONG.song : "?")
+					+ " | 难度: " + states.PlayState.storyDifficulty
+					+ " | 舞台: " + (states.PlayState.SONG != null ? states.PlayState.SONG.stage : "?") + "\n";
+				errMsg += "歌曲时钟: " + Math.round(Conductor.songPosition) + "ms"
+					+ " | 回放速率: " + ps.playbackRate
+					+ " | 谱面进度: " + ps.chartIdx + " 行已生成 / " + ps.unspawnNotes.length + " 待生成\n";
+				errMsg += "生命值: " + Math.round(ps.health * 100) / 100 + " | 分数: " + ps.songScore
+					+ " | 失误: " + ps.songMisses + "\n";
+			}
+		} catch (psE:Dynamic) {}
+
+		errMsg += "\n错误 / Error: " + errorStr + "\n";
+		errMsg += "堆栈 / Stack:\n" + stackStr;
+
+		// 缺帧精灵清单: 一旦被绘制就是 FlxSprite.draw 空引用, 崩溃报告直接点名
+		try
+		{
+			var nullFrames:String = collectNullFrameSprites();
+			errMsg += "\n缺帧精灵 / Null-frame sprites:\n" + (nullFrames.length > 0 ? nullFrames : "  (无)\n");
+		} catch (nfE:Dynamic) {}
+
+		// 最近运行日志(Lua/HScript 报错、谱面/脚本加载记录)
+		try
+		{
+			errMsg += "\n最近日志 / Recent log (" + backend.DebugLog.size() + " 行):\n";
+			errMsg += backend.DebugLog.dump(300);
+		} catch (logE:Dynamic) {}
+
+		errMsg += "\n---------- 中文说明 ----------\n";
+		errMsg += "游戏遇到了严重错误，已经崩溃关闭。\n";
+		errMsg += "本日志已保存，可发送给开发者帮助定位问题。\n";
+		errMsg += "日志位置 / Log path: " + (#if mobile StorageSystem.getDirectory() + #end "crash/") + "\n";
+
+		errMsg += "\n---------- English ----------\n";
+		errMsg += "The game has encountered a fatal error and crashed.\n";
+		errMsg += "This log has been saved — please send it to the developer to help fix the issue.\n";
+		errMsg += "Report it on GitHub: https://github.com/MuXue-Ya/YukiEngine\n";
+		errMsg += "\n> Crash Handler written by: sqirra-rng | Enhanced by YukiEngine";
+
+		if (!FileSystem.exists(#if mobile StorageSystem.getDirectory() + #end "crash"))
+			FileSystem.createDirectory(#if mobile StorageSystem.getDirectory() + #end "crash");
+
+		backend.DebugLog.add("crash", errorStr);
+		backend.DebugLog.flushToFile();
+		File.saveContent(#if mobile StorageSystem.getDirectory() + #end path, errMsg + "\n");
+
+		Sys.println(errMsg);
+		Sys.println("Crash dump saved in " + Path.normalize(path));
+
+		// 弹窗只显示简短摘要(完整内容在日志文件里)
+		var shortMsg:String = "";
+		shortMsg += "中文：游戏遇到严重错误，即将关闭。\n";
+		if (firstStack != '') shortMsg += "错误 / Error: " + errorStr + "\n位置 / At: " + firstStack + "\n";
+		else shortMsg += "错误 / Error: " + errorStr + "\n";
+		shortMsg += "详细日志 / Full log:\n" + (#if mobile StorageSystem.getDirectory() + #end "crash/") + "\n\n";
+		shortMsg += "English: A fatal error occurred. The game will close.\n";
+		shortMsg += "See the log file above for full details.";
+
+		#if mobile
+		PopUp.showAlert("YukiEngine 崩溃 / Crash", shortMsg, "确定 / Close");
+		#else
+		Application.current.window.alert(shortMsg, "YukiEngine 崩溃 / Crash");
+		#end
+		#if DISCORD_ALLOWED
+		DiscordClient.shutdown();
+		#end
+		Sys.exit(1);
+	}
+	#end
+}

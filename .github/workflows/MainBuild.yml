@@ -1,0 +1,144 @@
+name: Main Build
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+# 同一分支只保留最新一次构建: 连推多次时旧构建自动取消, 不浪费 CI
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HAXE_VER: 4.3.7
+
+jobs:
+  android:
+    name: Build Android
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6.0.2
+
+      - name: Setup Haxe
+        uses: krdlab/setup-haxe@v2.1.0
+        with:
+          haxe-version: ${{ env.HAXE_VER }}
+
+      - name: Cache haxelib dependencies
+        uses: actions/cache@v4
+        with:
+          path: /opt/hostedtoolcache/haxe/${{ env.HAXE_VER }}/x64/lib
+          key: haxelib-${{ runner.os }}-${{ hashFiles('hmm.json') }}
+          restore-keys: |
+            haxelib-${{ runner.os }}-
+
+      - name: Install Libraries
+        run: |
+          haxelib install hmm --quiet
+          haxelib run hmm setup
+          haxelib run hmm install
+          haxelib run lime rebuild hxcpp --quiet
+
+      - name: Configure Android
+        run: |
+          haxelib run lime setup android
+          haxelib run lime config ANDROID_SDK $ANDROID_HOME
+          haxelib run lime config ANDROID_NDK_ROOT $ANDROID_NDK_LATEST_HOME
+          haxelib run lime config JAVA_HOME $JAVA_HOME_17_X64
+          haxelib run lime config ANDROID_SETUP true
+
+      - name: Cache ASTC textures
+        uses: actions/cache@v4
+        with:
+          path: astc-textures
+          key: astc-${{ runner.os }}-${{ hashFiles('assets/**/*.png', 'astc-compression-data.json') }}
+
+      - name: Compress Textures (ASTC)
+        run: |
+          ASTC_DIR=$(haxelib path astc-compressor | head -1)
+          chmod +x "$ASTC_DIR"/plugins/Linux/x64/astcenc-* || true
+          haxelib run astc-compressor compress-from-json -json ./astc-compression-data.json
+          python3 scripts/astc_backfill.py
+
+      - name: Cache hxcpp build objects
+        uses: actions/cache@v4
+        with:
+          path: export/release/android/obj
+          # 精确 key, 无 restore-keys 前缀兜底: 源码/工程一变必 miss 全量重编(正确性保证);
+          # 源码没变(只改资产/文档)时 exact hit -> obj touch 未来 -> haxe 新生成的 cpp 全被跳过, 只链接打包
+          key: hxcpp-obj-${{ hashFiles('source/**/*.hx', 'Project.xml', 'hmm.json') }}
+
+      - name: Normalize mtimes (incremental correctness)
+        # haxe 每次生成的 .cpp mtime=now, 恒新于缓存的 .o -> 必须把 obj 拉到未来才能让 hxcpp 跳过;
+        # 内容一致性由上面 key 的源码 hash 精确保证(源变则 miss, 不会编错)
+        run: |
+          find export/release/android/obj -print0 2>/dev/null | xargs -0 touch -d "@$(( $(date +%s) + 21600 ))" || true
+
+      - name: Cache Gradle caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('Project.xml', 'hmm.json') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Gradle mirror (Maven Central rate-limit workaround)
+        run: |
+          # Maven Central 对 runner 共享 IP 会 429 限流。
+          # 关键点: 依赖既有 project.repositories 也有 buildscript.repositories(lime 生成的 build.gradle 里),
+          # 只改 allprojects.repositories 的话, AGP 那些插件依赖仍然先打 Maven Central 就 429 了。
+          # 所以在 projectsLoaded 阶段给每个项目(含 buildscript)先塞阿里云镜像, 项目自带的仓库排在后面兜底。
+          mkdir -p "$HOME/.gradle"
+          cat > "$HOME/.gradle/init.gradle" <<'EOF'
+          def mirrors = [
+              'https://maven.aliyun.com/repository/central',
+              'https://maven.aliyun.com/repository/public',
+              'https://maven.aliyun.com/repository/google',
+              'https://maven.aliyun.com/repository/gradle-plugin'
+          ]
+
+          gradle.projectsLoaded { g ->
+              g.rootProject.allprojects { p ->
+                  p.buildscript.repositories {
+                      mirrors.each { u -> maven { url u } }
+                  }
+                  p.repositories {
+                      mirrors.each { u -> maven { url u } }
+                  }
+              }
+          }
+
+          // settingsEvaluated 太晚(plugins 块在 settings 求值时就解析了), 用 beforeSettings 先塞镜像
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  mirrors.each { u -> maven { url u } }
+                  gradlePluginPortal()
+              }
+          }
+          EOF
+
+      - name: Compile
+        run: haxelib run lime build android -release
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: YukiEngine-Android
+          path: export/release/android/bin/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          # 不再二次压缩: APK 已是 zip, 再 deflate 一次既慢又出过 "invalid distance code" 的坏产物
+          compression-level: 0
+
+      - name: Publish APK to ci-latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # 直链下载通道: release 资产是原始 APK 文件, 不经 artifact 的 zip 打包
+          gh release view ci-latest >/dev/null 2>&1 || gh release create ci-latest             --title "CI 最新构建"             --notes "master 每次构建自动覆盖；下载 YukiEngine-release.apk 直接安装。"             --prerelease || true
+          gh release upload ci-latest export/release/android/bin/app/build/outputs/apk/release/*.apk --clobber

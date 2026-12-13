@@ -1,0 +1,31 @@
+{
+  "input": "./assets",
+  "output": "./astc-textures/",
+  "quality": "medium",
+  "blocksize": "10x10",
+  "colorprofile": "cl",
+  "custom": [
+    {
+      "asset": "assets/shared/images/alphabet.png",
+      "blocksize": "4x4"
+    }
+  ],
+    "excludes": [
+    "assets/shared/images/icons/*",
+    "assets/shared/images/credits/*",
+    "assets/shared/images/storymenu/*",
+    "assets/shared/images/noteSkins/*",
+    "assets/shared/images/pixelUI/*",
+    "assets/shared/images/pixelUI/noteSkins/*",
+    "assets/mobile/images/pauseButton.png",
+    "assets/mobile/images/virtualpad/*",
+    "assets/shared/images/characters/bfPixel.png",
+    "assets/shared/images/characters/bfPixelsDEAD.png",
+    "assets/shared/images/characters/gfPixel.png",
+    "assets/shared/images/characters/senpai.png",
+    "assets/shared/images/characters/spirit.png",
+    "assets/shared/images/healthBar.png",
+    "assets/shared/images/noteSplashes/*",
+    "assets/secrets/images/*"
+  ]
+}
