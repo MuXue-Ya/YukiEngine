@@ -745,6 +745,9 @@ class PlayState extends MusicBeatState
 			scanPaths.push(scanLua.scriptName);
 		backend.LuaSoundScan.reset();
 		backend.LuaSoundScan.start(scanPaths);
+
+		// 同一批脚本里的图集字面量预载: 避免打歌途中首次使用时解码+纹理上传造成 GPU 停顿
+		backend.LuaImageScan.scan(scanPaths);
 		#end
 
 		startCallback();
