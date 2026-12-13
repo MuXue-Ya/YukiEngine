@@ -139,8 +139,11 @@ class FunkinLua {
 		set('rating', 0);
 		set('ratingName', '');
 		set('ratingFC', '');
-		set('version', MainMenuState.psychEngineVersion.trim());
-		set('compatEngine', backend.CompatMode.current());	// 模组可据此判断当前兼容模式
+		// Compatibility: version reports the version currently being simulated (1.0.4 / 0.6.3) so mods that branch on it take the right path;
+		// the 0.6.3 path gets overwritten once more by psychlua.Compat063.implement() later, this is just a correct initial value.
+		// compatEngine is the "currently effective" version (manual choice or auto detection), not the raw saved option.
+		set('version', backend.CompatMode.is104() ? '1.0.4' : (backend.CompatMode.is063() ? '0.6.3' : MainMenuState.psychEngineVersion.trim()));
+		set('compatEngine', backend.CompatMode.current());	// lets mods check the current compatibility mode
 
 		set('inGameOver', false);
 		set('mustHitSection', false);
@@ -491,7 +494,8 @@ class FunkinLua {
 				spr.loadGraphic(Paths.image(image), animated, gridX, gridY);
 			}
 		});
-		Lua_helper.add_callback(lua, "loadFrames", function(variable:String, image:String, spriteType:String = "sparrow") {
+		Lua_helper.add_callback(lua, "loadFrames", function(variable:String, image:String, ?spriteType:String = null) {
+			if (spriteType == null || spriteType.length == 0) spriteType = backend.CompatMode.defaultSpriteType();
 			var split:Array<String> = variable.split('.');
 			var spr:FlxSprite = LuaUtils.getObjectDirectly(split[0]);
 			if(split.length > 1) {
@@ -536,6 +540,8 @@ class FunkinLua {
 
 		// gay ass tweens
 		Lua_helper.add_callback(lua, "startTween", function(tag:String, vars:String, values:Any = null, duration:Float, options:Any = null) {
+			// 1.0.4 returns this tween's tag to the caller (so a script can remember it); 0.7.3 returns nil.
+			var returnTag:Dynamic = backend.CompatMode.is104() ? tag : null;
 			var penisExam:Dynamic = LuaUtils.tweenPrepare(tag, vars);
 			// 1.0.4 的 tween 回调收到的是 'tween_' + 规范化 tag; 0.7.3 收原始 tag
 			var cbTag:String = backend.CompatMode.is104() ? 'tween_' + formatVariable(tag) : tag;
@@ -565,6 +571,7 @@ class FunkinLua {
 			} else {
 				luaTrace('startTween: Couldnt find object: ' + vars, false, false, FlxColor.RED);
 			}
+			return returnTag;
 		});
 
 		Lua_helper.add_callback(lua, "doTweenX", function(tag:String, vars:String, value:Dynamic, duration:Float, ease:String) {
@@ -655,7 +662,8 @@ class FunkinLua {
 				}));
 			}
 		});
-		Lua_helper.add_callback(lua, "mouseClicked", function(button:String) {
+		Lua_helper.add_callback(lua, "mouseClicked", function(?button:String = null) {
+			if (button == null || button.length == 0) button = backend.CompatMode.defaultMouseButton();
 			var click:Bool = FlxG.mouse.justPressed;
 			switch(button){
 				case 'middle':
@@ -665,7 +673,8 @@ class FunkinLua {
 			}
 			return click;
 		});
-		Lua_helper.add_callback(lua, "mousePressed", function(button:String) {
+		Lua_helper.add_callback(lua, "mousePressed", function(?button:String = null) {
+			if (button == null || button.length == 0) button = backend.CompatMode.defaultMouseButton();
 			var press:Bool = FlxG.mouse.pressed;
 			switch(button){
 				case 'middle':
@@ -675,7 +684,8 @@ class FunkinLua {
 			}
 			return press;
 		});
-		Lua_helper.add_callback(lua, "mouseReleased", function(button:String) {
+		Lua_helper.add_callback(lua, "mouseReleased", function(?button:String = null) {
+			if (button == null || button.length == 0) button = backend.CompatMode.defaultMouseButton();
 			var released:Bool = FlxG.mouse.justReleased;
 			switch(button){
 				case 'middle':
@@ -727,6 +737,8 @@ class FunkinLua {
 				game.callOnLuas('onTimerCompleted', [tag, tmr.loops, tmr.loopsLeft]);
 				//trace('Timer Completed: ' + tag);
 			}, loops));
+			// 1.0.4 returns the timer's tag; 0.7.3 returns nil.
+			return backend.CompatMode.is104() ? tag : null;
 		});
 		Lua_helper.add_callback(lua, "cancelTimer", function(tag:String) {
 			LuaUtils.cancelTimer(tag);
@@ -767,8 +779,9 @@ class FunkinLua {
 			return game.songHits;
 		});
 
-		Lua_helper.add_callback(lua, "setHealth", function(value:Float = 0) {
-			game.health = value;
+		// 1.0.4 changed the default of value from 0 to 1
+		Lua_helper.add_callback(lua, "setHealth", function(value:Null<Float> = null) {
+			game.health = (value == null) ? backend.CompatMode.defaultHealth() : value;
 		});
 		Lua_helper.add_callback(lua, "addHealth", function(value:Float = 0) {
 			game.health += value;
@@ -919,11 +932,13 @@ class FunkinLua {
 		Lua_helper.add_callback(lua, "setRatingFC", function(value:String) {
 			game.ratingFC = value;
 		});
-		Lua_helper.add_callback(lua, "getMouseX", function(camera:String) {
+		Lua_helper.add_callback(lua, "getMouseX", function(?camera:String = null) {
+			if (camera == null || camera.length == 0) camera = backend.CompatMode.defaultMouseCamera();
 			var cam:FlxCamera = LuaUtils.cameraFromString(camera);
 			return FlxG.mouse.getScreenPosition(cam).x;
 		});
-		Lua_helper.add_callback(lua, "getMouseY", function(camera:String) {
+		Lua_helper.add_callback(lua, "getMouseY", function(?camera:String = null) {
+			if (camera == null || camera.length == 0) camera = backend.CompatMode.defaultMouseCamera();
 			var cam:FlxCamera = LuaUtils.cameraFromString(camera);
 			return FlxG.mouse.getScreenPosition(cam).y;
 		});
@@ -968,13 +983,20 @@ class FunkinLua {
 
 			return 0;
 		});
+		// 1.0.4 actually uses the camera parameter (default 'game'); 0.6.3 / 0.7.3 accept it but ignore it
+		// (0.6.3's getScreenPositionX does not even have that parameter), keeping byte-for-byte parity.
 		Lua_helper.add_callback(lua, "getScreenPositionX", function(variable:String, ?camera:String) {
 			var split:Array<String> = variable.split('.');
 			var obj:FlxSprite = LuaUtils.getObjectDirectly(split[0]);
 			if(split.length > 1) {
 				obj = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length-1]);
 			}
-			if(obj != null) return obj.getScreenPosition().x;
+			if(obj != null)
+			{
+				if (backend.CompatMode.is104())
+					return obj.getScreenPosition(LuaUtils.cameraFromString((camera == null || camera.length == 0) ? backend.CompatMode.defaultMouseCamera() : camera)).x;
+				return obj.getScreenPosition().x;
+			}
 
 			return 0;
 		});
@@ -984,7 +1006,12 @@ class FunkinLua {
 			if(split.length > 1) {
 				obj = LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split), split[split.length-1]);
 			}
-			if(obj != null) return obj.getScreenPosition().y;
+			if(obj != null)
+			{
+				if (backend.CompatMode.is104())
+					return obj.getScreenPosition(LuaUtils.cameraFromString((camera == null || camera.length == 0) ? backend.CompatMode.defaultMouseCamera() : camera)).y;
+				return obj.getScreenPosition().y;
+			}
 
 			return 0;
 		});
@@ -1008,7 +1035,8 @@ class FunkinLua {
 			game.modchartSprites.set(tag, leSprite);
 			leSprite.active = true;
 		});
-		Lua_helper.add_callback(lua, "makeAnimatedLuaSprite", function(tag:String, ?image:String = null, ?x:Float = 0, ?y:Float = 0, ?spriteType:String = "sparrow") {
+		Lua_helper.add_callback(lua, "makeAnimatedLuaSprite", function(tag:String, ?image:String = null, ?x:Float = 0, ?y:Float = 0, ?spriteType:String = null) {
+			if (spriteType == null || spriteType.length == 0) spriteType = backend.CompatMode.defaultSpriteType();
 			tag = tag.replace('.', '');
 			LuaUtils.resetSpriteTag(tag);
 			var leSprite:ModchartSprite = new ModchartSprite(x, y);
@@ -1220,7 +1248,8 @@ class FunkinLua {
 			game.timeBar.setColors(left_color, right_color);
 		});
 
-		Lua_helper.add_callback(lua, "setObjectCamera", function(obj:String, camera:String = '') {
+		Lua_helper.add_callback(lua, "setObjectCamera", function(obj:String, ?camera:String = null) {
+			if (camera == null || camera.length == 0) camera = backend.CompatMode.defaultCamera();
 			var real = game.getLuaObject(obj);
 			if(real!=null){
 				real.cameras = [LuaUtils.cameraFromString(camera)];
@@ -1523,20 +1552,10 @@ class FunkinLua {
 		CustomSubstate.implement(this);
 		ShaderFunctions.implement(this);
 		DeprecatedFunctions.implement(this);
-		// 1.0.4 兼容层: 自动模式按脚本源码里有没有 1.0.4 专有调用来判断
-		var compatMode:String = backend.ClientPrefs.data.compatMode;
-		var compat104Enabled:Bool = (compatMode == '1.0.4');
-		if (compatMode != '0.7.3' && compatMode != '1.0.4')
-		{
-			// '自动' (含未知值): 读脚本源码找 1.0.4 专有函数调用
-			var srcText:String = scriptName;
-			if (FileSystem.exists(scriptName))
-			{
-				try { srcText = File.getContent(scriptName); } catch (e:Dynamic) {}
-			}
-			compat104Enabled = Compat104.sourceLooks104(srcText);
-		}
-		Compat104.implement(this, compat104Enabled);
+		// 1.0.4 layer: precedence = manual choice > auto detection (mod/chart evidence) > 1.0.4-only calls in this script's own source
+		Compat104.implement(this, Compat104.enabledFor(this));
+		// 0.6.3 layer: only mounted when the effective version is 0.6.3 (adds changePresence + version reporting 0.6.3)
+		if (backend.CompatMode.is063()) Compat063.implement(this);
 		#if mobile MobileFunctions.implement(this); #end
 
 		try{

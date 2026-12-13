@@ -1,22 +1,30 @@
 #if LUA_ALLOWED
 package psychlua;
 
+#if sys
+import sys.FileSystem;
+import sys.io.File;
+#end
+
 import flixel.FlxG;
 import flixel.FlxSprite;
 import flixel.util.FlxColor;
 import backend.Paths;
+import backend.CompatMode;
 import states.PlayState;
 
 /**
-	Psych Engine 1.0.4 兼容层
+	Psych Engine 1.0.4 compatibility layer
 
-	0.7.3 内核缺 1.0.4 新增的这批 Lua 函数, 这里补齐。
-	是否挂载由 FunkinLua 按 ClientPrefs.data.compatMode 判定后传进来:
-	- '0.7.3' : 关闭(0.7.3 原生行为)
-	- '1.0.4' : 全开, 且 version 全局回报 1.0.4
-	- '自动'  : 脚本源码里出现 1.0.4 专有调用才开
+	The 0.7.3 core is missing the batch of Lua functions 1.0.4 added; this fills them in.
+	Whether it is mounted is decided by psychlua.Compat104.enabledFor():
 
-	只补 Lua 层; HScript(.hx) 模组引用的内部类差异不在这里处理。
+	- manual '0.7.3'             : off (native 0.7.3 behaviour)
+	- manual '1.0.4'             : fully on, and the version global reports 1.0.4
+	- '自动' + mod-level evidence : follow backend.CompatDetect's verdict
+	- '自动' + no evidence        : then look at this script's own source for 1.0.4-only calls (MARKERS)
+
+	Lua layer only; internal class differences referenced by HScript (.hx) mods are out of scope here.
 **/
 class Compat104
 {
@@ -34,6 +42,30 @@ class Compat104
 		for (m in MARKERS)
 			if (src.indexOf(m) >= 0) return true;
 		return false;
+	}
+
+	/**
+	 * Should this script run as 1.0.4?
+	 *
+	 * The global verdict is consulted first (manual choice / mod-level + song-level auto detection); only when it is
+	 * "auto and undecided" do we fall back to per-script source inspection -- the weakest layer of evidence, which must not override the mod-level verdict.
+	 */
+	public static function enabledFor(funk:FunkinLua):Bool
+	{
+		if (CompatMode.is104()) return true;
+		if (!CompatMode.isAuto()) return false;
+
+		// Auto mode: when a mod-level/song-level verdict exists, follow it (current() is then not the 0.7.3 default)
+		if (CompatMode.contextVersion() != null) return false;
+
+		var srcText:String = (funk == null) ? null : funk.scriptName;
+		#if sys
+		if (srcText != null && srcText.length > 0 && FileSystem.exists(srcText))
+		{
+			try { srcText = File.getContent(srcText); } catch (e:Dynamic) {}
+		}
+		#end
+		return sourceLooks104(srcText);
 	}
 
 	public static function implement(funk:FunkinLua, enabled:Bool):Void

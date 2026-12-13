@@ -350,19 +350,24 @@ class LuaUtils
 	
 	public static function loadFrames(spr:FlxSprite, image:String, spriteType:String)
 	{
+		if (spriteType == null || spriteType.length == 0) spriteType = backend.CompatMode.defaultSpriteType();
+
 		switch(spriteType.toLowerCase().trim())
 		{
-			//case "texture" | "textureatlas" | "tex":
-				//spr.frames = AtlasFrameMaker.construct(image);
-
-			//case "texture_noaa" | "textureatlas_noaa" | "tex_noaa":
-				//spr.frames = AtlasFrameMaker.construct(image, null, true);
+			// Types 1.0.4 added: Aseprite atlases (.json) and 'auto' (pick by which file exists)
+			case "aseprite" | "ase" | "json" | "jsoni8":
+				spr.frames = backend.CompatMode.is104() ? Paths.getAsepriteAtlas(image) : Paths.getSparrowAtlas(image);
 
 			case "packer" | "packeratlas" | "pac":
 				spr.frames = Paths.getPackerAtlas(image);
 
-			default:
+			case "sparrow" | "sparrowatlas" | "sparrowv2":
 				spr.frames = Paths.getSparrowAtlas(image);
+
+			default:
+				// 'auto' and unknown values: 1.0.4 goes through getAtlas (xml -> sparrow, json -> packer);
+				// 0.7.3 already treated unknown values as sparrow, keeping byte-for-byte parity.
+				spr.frames = backend.CompatMode.is104() ? Paths.getAtlas(image) : Paths.getSparrowAtlas(image);
 		}
 	}
 

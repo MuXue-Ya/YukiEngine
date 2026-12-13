@@ -17,12 +17,23 @@ class ReflectionFunctions
 	{
 		var lua:State = funk.lua;
 		Lua_helper.add_callback(lua, "getProperty", function(variable:String, ?allowMaps:Bool = false) {
+			// 0.6.3's healthBar is a flixel.ui.FlxBar whose members do not line up with today's objects.Bar, so use the mapping table
+			if (Compat063.handlesBarPath(variable)) return Compat063.barGet(variable);
 			var split:Array<String> = variable.split('.');
 			if(split.length > 1)
 				return LuaUtils.getVarInArray(LuaUtils.getPropertyLoop(split, true, true, allowMaps), split[split.length-1], allowMaps);
 			return LuaUtils.getVarInArray(LuaUtils.getTargetInstance(), variable, allowMaps);
 		});
-		Lua_helper.add_callback(lua, "setProperty", function(variable:String, value:Dynamic, allowMaps:Bool = false) {
+		// 1.0.4's 4th argument allowInstances: turns the string produced by instanceArg() back into an object.
+		// 0.7.3 has no such argument and old scripts never pass it, so supporting it unconditionally cannot change existing behaviour.
+		Lua_helper.add_callback(lua, "setProperty", function(variable:String, value:Dynamic, allowMaps:Bool = false, ?allowInstances:Bool = false) {
+			if (allowInstances) value = parseInstanceValue(value);
+			// Same as above: 0.6.3's FlxBar members (unmappable ones are ignored with a warning instead of killing the script)
+			if (Compat063.handlesBarPath(variable))
+			{
+				Compat063.barSet(variable, value);
+				return true;
+			}
 			var split:Array<String> = variable.split('.');
 			if(split.length > 1) {
 				LuaUtils.setVarInArray(LuaUtils.getPropertyLoop(split, true, true, allowMaps), split[split.length-1], value, allowMaps);
@@ -95,7 +106,8 @@ class ReflectionFunctions
 			FunkinLua.luaTrace("getPropertyFromGroup: Object #" + index + " from group: " + obj + " doesn't exist!", false, false, FlxColor.RED);
 			return null;
 		});
-		Lua_helper.add_callback(lua, "setPropertyFromGroup", function(obj:String, index:Int, variable:Dynamic, value:Dynamic, ?allowMaps:Bool = false) {
+		Lua_helper.add_callback(lua, "setPropertyFromGroup", function(obj:String, index:Int, variable:Dynamic, value:Dynamic, ?allowMaps:Bool = false, ?allowInstances:Bool = false) {
+			if (allowInstances) value = parseInstanceValue(value);
 			var split:Array<String> = obj.split('.');
 			var realObject:Dynamic = null;
 			if(split.length > 1)
@@ -185,6 +197,14 @@ class ReflectionFunctions
 			if(className != null) retStr += '::$className';
 			return retStr;
 		});
+	}
+
+	/** Single-value version of parseInstances: used by 1.0.4's setProperty(..., allowInstances=true). */
+	public static function parseInstanceValue(value:Dynamic):Dynamic
+	{
+		var arr:Array<Dynamic> = [value];
+		parseInstances(arr);
+		return arr[0];
 	}
 
 	static function parseInstances(args:Array<Dynamic>)
