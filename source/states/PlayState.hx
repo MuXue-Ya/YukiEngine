@@ -462,30 +462,16 @@ class PlayState extends MusicBeatState
 		add(luaDebugGroup);
 		#end
 
-		// "GLOBAL" SCRIPTS
+		// Engine compatibility: identify the version once when the song starts, from "mod scripts + chart format" (only used in Auto mode).
+		// Must happen before any script is loaded -- scripts start using CompatMode's verdict the moment they run.
+		backend.CompatDetect.enterSong(Song.originalChartFormat);
+
+		// "GLOBAL" + STAGE SCRIPTS
+		// 0.7.3 loads these before characters/the chart exist; 1.0.4 defers them until both are built --
+		// 1.0.4-style scripts access dad / boyfriend / notes at the top level, so loading early leaves them all null.
 		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
-		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'scripts/'))
-			for (file in FileSystem.readDirectory(folder))
-			{
-				#if LUA_ALLOWED
-				if(file.toLowerCase().endsWith('.lua'))
-					new FunkinLua(folder + file);
-				#end
-
-				#if HSCRIPT_ALLOWED
-				if(file.toLowerCase().endsWith('.hx'))
-					initHScript(folder + file);
-				#end
-			}
-		#end
-
-		// STAGE SCRIPTS
-		#if LUA_ALLOWED
-		startLuasNamed('stages/' + curStage + '.lua');
-		#end
-
-		#if HSCRIPT_ALLOWED
-		startHScriptsNamed('stages/' + curStage + '.hx');
+		if (!backend.CompatMode.is104())
+			loadGlobalAndStageScripts();
 		#end
 
 		if (!stageData.hide_girlfriend)
@@ -741,6 +727,12 @@ class PlayState extends MusicBeatState
 				#end
 			}
 		#end
+		// 1.0.4: characters and the chart are built, only now do the global/stage scripts load
+		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
+		if (backend.CompatMode.is104())
+			loadGlobalAndStageScripts();
+		#end
+
 		backend.PerfProbe.loadMark('lua 脚本加载完');
 
 		// lua 音效扫描预载: 收集脚本字面量音效键, 后台线程预解码(防打歌中动态解码 1-4s 主线程停顿)
@@ -3870,7 +3862,18 @@ class PlayState extends MusicBeatState
 
 			if(char != null)
 			{
-				char.playAnim(animToPlay, true);
+				// 1.0.4: sustain notes prefer the '<anim>-hold' animation and do not restart it while hold / hold-loop is already playing
+				// (0.7.3 restarts the sing animation for every sustain segment, which looks like the arm twitching throughout)
+				var canPlay:Bool = true;
+				if(note.isSustainNote && backend.CompatMode.is104())
+				{
+					var holdAnim:String = animToPlay + '-hold';
+					if(char.animOffsets.exists(holdAnim)) animToPlay = holdAnim;
+					var curAnim:String = char.getAnimationName();
+					if(curAnim == holdAnim || curAnim == holdAnim + '-loop') canPlay = false;
+				}
+
+				if(canPlay) char.playAnim(animToPlay, true);
 				char.holdTimer = 0;
 			}
 		}
@@ -3935,7 +3938,18 @@ class PlayState extends MusicBeatState
 
 			if(char != null)
 			{
-				char.playAnim(animToPlay + note.animSuffix, true);
+				var playAnimName:String = animToPlay + note.animSuffix;
+				var canPlay:Bool = true;
+				// 1.0.4: sustain notes prefer '<anim>-hold' and do not restart (see the note in opponentNoteHit)
+				if(note.isSustainNote && backend.CompatMode.is104())
+				{
+					var holdAnim:String = playAnimName + '-hold';
+					if(char.animOffsets.exists(holdAnim)) playAnimName = holdAnim;
+					var curAnim:String = char.getAnimationName();
+					if(curAnim == holdAnim || curAnim == holdAnim + '-loop') canPlay = false;
+				}
+
+				if(canPlay) char.playAnim(playAnimName, true);
 				char.holdTimer = 0;
 
 				if(note.noteType == 'Hey!') {
@@ -4007,6 +4021,9 @@ class PlayState extends MusicBeatState
 	}
 
 	override function destroy() {
+		// Leaving the song: drop the song-level compatibility context and put the mod-level verdict back (otherwise the status line falls back to "unidentified" in the menu)
+		backend.CompatDetect.leaveSong();
+
 		// C1: 状态销毁前把剩余音符回收进池(旧实现随 group 一起 destroy), 下一首歌/重开可直接复用
 		if (notes != null)
 		{
@@ -4186,6 +4203,34 @@ class PlayState extends MusicBeatState
 		return FileSystem.exists(p);
 		#else
 		return OpenFlAssets.exists(Paths.getSharedPath(relPath));
+		#end
+	}
+	#end
+
+	#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
+	/** Loading of global scripts (scripts/) + stage scripts (stages/<stage>); the timing depends on the compatibility version, see create(). */
+	function loadGlobalAndStageScripts():Void
+	{
+		for (folder in Mods.directoriesWithFile(Paths.getSharedPath(), 'scripts/'))
+			for (file in FileSystem.readDirectory(folder))
+			{
+				#if LUA_ALLOWED
+				if(file.toLowerCase().endsWith('.lua'))
+					new FunkinLua(folder + file);
+				#end
+
+				#if HSCRIPT_ALLOWED
+				if(file.toLowerCase().endsWith('.hx'))
+					initHScript(folder + file);
+				#end
+			}
+
+		#if LUA_ALLOWED
+		startLuasNamed('stages/' + curStage + '.lua');
+		#end
+
+		#if HSCRIPT_ALLOWED
+		startHScriptsNamed('stages/' + curStage + '.hx');
 		#end
 	}
 	#end

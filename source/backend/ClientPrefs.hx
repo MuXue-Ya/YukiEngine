@@ -15,7 +15,7 @@ import states.TitleState;
 	public var showFPS:Bool = true;
 	public var frostUI:Bool = true;	// 毛玻璃界面: 菜单卡片半透明磨砂风, 关闭退回实色卡片
 	public var uiTheme:String = '猫耳娘紫';	// 界面配色主题, 见 ui.md3.MD3Theme
-	public var compatMode:String = '自动';	// 模组脚本兼容模式: 自动 / 0.7.3 / 1.0.4
+	public var compatMode:String = '自动';	// mod script compatibility: 自动 / 0.6.3 / 0.7.3 / 1.0.4
 	public var flashing:Bool = true;
 	public var autoPause:Bool = true;
 	public var antialiasing:Bool = true;

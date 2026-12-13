@@ -53,6 +53,14 @@ class Song
 	public var player2:String = 'dad';
 	public var gfVersion:String = 'gf';
 
+	/**
+		The format string originally written in the chart file ('psych_v1' = written by 1.0.4; older charts have 'unknown'/null).
+
+		convertPsychV1() deletes format once it has converted, after which "a native 1.0.4 chart" and
+		"an old chart this engine upgraded" become indistinguishable. Engine detection wants the former, so keep a copy before it is deleted.
+	**/
+	public static var originalChartFormat:String = null;
+
 	private static function onLoadJson(songJson:Dynamic) // Convert old charts to newest format
 	{
 		if (songJson == null) return;
@@ -107,6 +115,8 @@ class Song
 
 		var fmt:Dynamic = songJson.format;
 		var isPsychV1:Bool = (fmt != null && Std.isOfType(fmt, String) && (fmt:String).startsWith('psych_v1'));
+		// The raw value before normalisation: backend.CompatDetect uses it to tell "this chart was written by 1.0.4".
+		originalChartFormat = (fmt == null) ? null : Std.string(fmt);
 		var offset:Float = 0;
 		if (isPsychV1 && songJson.offset != null) offset = songJson.offset;
 

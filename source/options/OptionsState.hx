@@ -556,10 +556,13 @@ class OptionsState extends MusicBeatState
 		themeOpt.onChange = onThemeChange;
 		ret.push(themeOpt);
 
-		// 兼容模式: 自动 = 按模组脚本用的 API 特征判断
-		var compatOpt:Option = new Option('兼容模式:', "模组脚本按哪个引擎版本的规则跑。",
-			'compatMode', 'string', ['自动', '0.7.3', '1.0.4']);
+		// Compatibility mode: Auto = gather evidence from "APIs the mod's scripts use + chart format + health bar members"; if it cannot tell, stay on 0.7.3
+		// The list comes from backend.CompatMode.VALUES (自动 / 0.6.3 / 0.7.3 / 1.0.4), so adding a version does not touch this code
+		backend.CompatDetect.ensureMod();	// scan the current mod first so the status line has something to show
+		var compatOpt:Option = new Option('兼容模式:', "模组脚本按哪个引擎版本的规则跑。\n" + backend.CompatDetect.statusLine(),
+			'compatMode', 'string', backend.CompatMode.VALUES);
 		compatOpt.onChange = function() {
+			backend.CompatDetect.invalidate();	// changed manually: drop the old verdict and re-scan on the next song
 			ClientPrefs.saveSettings();	// 下次加载歌曲脚本时生效
 		};
 		ret.push(compatOpt);
