@@ -323,6 +323,9 @@ class PlayState extends MusicBeatState
 	override public function create()
 	{
 		//trace('Playback Rate: ' + playbackRate);
+		// 设置里开着「性能诊断」时, 进曲立即开始记录(重启游戏后也生效)
+		if (ClientPrefs.data.perfDiag && !backend.PerfProbe.enabled) backend.PerfProbe.setEnabled(true);
+
 		Paths.clearStoredMemory();
 
 		startCallback = startCountdown;
@@ -3654,6 +3657,7 @@ class PlayState extends MusicBeatState
 		for (b in list)
 		{
 			if (b == null) continue;
+			if (b == notes) continue;	// 音符组成员多且帧始终有效, 每帧扫描不值当
 			var kind:Int = groupKindOf(b);
 			if (kind == 2)
 			{
@@ -4021,6 +4025,14 @@ class PlayState extends MusicBeatState
 	}
 
 	override function destroy() {
+		// 性能诊断: 曲终自动关闭并落盘
+		if (backend.PerfProbe.enabled)
+		{
+			backend.PerfProbe.setEnabled(false);
+			ClientPrefs.data.perfDiag = false;
+			ClientPrefs.saveSettings();
+		}
+
 		// Leaving the song: drop the song-level compatibility context and put the mod-level verdict back (otherwise the status line falls back to "unidentified" in the menu)
 		backend.CompatDetect.leaveSong();
 

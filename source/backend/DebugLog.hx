@@ -67,9 +67,9 @@ class DebugLog
 			writeIdx = (writeIdx + 1) % CAP;
 		}
 
-		// 每 120 行落一次盘: 非崩溃退出(后台被杀/卡死)也能留下现场
+		// 每 300 行落一次盘: 非崩溃退出(后台被杀/卡死)也能留下现场, 同时减少打歌中的磁盘写入
 		pendingFlush++;
-		if (pendingFlush >= 120)
+		if (pendingFlush >= 300)
 		{
 			pendingFlush = 0;
 			flushToFile();

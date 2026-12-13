@@ -566,6 +566,15 @@ class OptionsState extends MusicBeatState
 			ClientPrefs.saveSettings();	// 下次加载歌曲脚本时生效
 		};
 		ret.push(compatOpt);
+
+		// 性能诊断: 打开后下一首歌逐帧记录更新/绘制/等待/脚本耗时, 曲终自动关闭
+		var perfOpt:Option = new Option('性能诊断:', "打开后下一首歌会把逐帧性能记录到 debug/perf_log.md，打完自动关闭。卡顿时开这个抓一份日志。",
+			'perfDiag', 'bool');
+		perfOpt.onChange = function() {
+			ClientPrefs.saveSettings();
+			backend.PerfProbe.setEnabled(ClientPrefs.data.perfDiag);
+		};
+		ret.push(perfOpt);
 		return ret;
 	}
 

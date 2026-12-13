@@ -101,6 +101,21 @@ class PerfProbe
 	static var allocSegMB:Float = 0;
 	static var allocSegSecs:Float = 0;
 
+	/** 运行时开关(设置 → 其他 → 性能诊断): 打开时重建日志, 关闭时落盘 */
+	public static function setEnabled(on:Bool):Void
+	{
+		if (!on)
+		{
+			if (!enabled) return;
+			enabled = false;
+			flush();
+			return;
+		}
+		if (enabled) return;
+		enabled = true;
+		init();
+	}
+
 	public static function init():Void
 	{
 		if (!enabled) return;
