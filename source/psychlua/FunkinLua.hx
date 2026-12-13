@@ -140,6 +140,7 @@ class FunkinLua {
 		set('ratingName', '');
 		set('ratingFC', '');
 		set('version', MainMenuState.psychEngineVersion.trim());
+		set('compatEngine', backend.CompatMode.current());	// 模组可据此判断当前兼容模式
 
 		set('inGameOver', false);
 		set('mustHitSection', false);
@@ -536,6 +537,8 @@ class FunkinLua {
 		// gay ass tweens
 		Lua_helper.add_callback(lua, "startTween", function(tag:String, vars:String, values:Any = null, duration:Float, options:Any = null) {
 			var penisExam:Dynamic = LuaUtils.tweenPrepare(tag, vars);
+			// 1.0.4 的 tween 回调收到的是 'tween_' + 规范化 tag; 0.7.3 收原始 tag
+			var cbTag:String = backend.CompatMode.is104() ? 'tween_' + formatVariable(tag) : tag;
 			if(penisExam != null) {
 				if(values != null) {
 					var myOptions:LuaTweenOptions = LuaUtils.getLuaTween(options);
@@ -546,13 +549,13 @@ class FunkinLua {
 						loopDelay: myOptions.loopDelay,
 
 						onUpdate: function(twn:FlxTween) {
-							if(myOptions.onUpdate != null) game.callOnLuas(myOptions.onUpdate, [tag, vars]);
+							if(myOptions.onUpdate != null) game.callOnLuas(myOptions.onUpdate, [cbTag, vars]);
 						},
 						onStart: function(twn:FlxTween) {
-							if(myOptions.onStart != null) game.callOnLuas(myOptions.onStart, [tag, vars]);
+							if(myOptions.onStart != null) game.callOnLuas(myOptions.onStart, [cbTag, vars]);
 						},
 						onComplete: function(twn:FlxTween) {
-							if(myOptions.onComplete != null) game.callOnLuas(myOptions.onComplete, [tag, vars]);
+							if(myOptions.onComplete != null) game.callOnLuas(myOptions.onComplete, [cbTag, vars]);
 							if(twn.type == FlxTweenType.ONESHOT || twn.type == FlxTweenType.BACKWARD) game.modchartTweens.remove(tag);
 						}
 					}));
@@ -1651,6 +1654,13 @@ class FunkinLua {
 		} else {
 			luaTrace('$funcName: Couldnt find object: $vars', false, false, FlxColor.RED);
 		}
+	}
+
+	/** 1.0.4 tween 回调 tag 规范化: trim + 空格→_ + 去点 */
+	static function formatVariable(tag:String):String
+	{
+		if (tag == null) return '';
+		return tag.trim().replace(' ', '_').replace('.', '');
 	}
 
 	public static function luaTrace(text:String, ignoreCheck:Bool = false, deprecated:Bool = false, color:FlxColor = FlxColor.WHITE) {

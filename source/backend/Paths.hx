@@ -303,30 +303,30 @@ class Paths
 
 	inline static public function txt(key:String, ?library:String)
 	{
-		return getPath('data/$key.txt', TEXT, library);
+		return getPath('data/$key.txt', TEXT, library, CompatMode.is104());
 	}
 
 	inline static public function xml(key:String, ?library:String)
 	{
-		return getPath('data/$key.xml', TEXT, library);
+		return getPath('data/$key.xml', TEXT, library, CompatMode.is104());
 	}
 
 	inline static public function json(key:String, ?library:String)
 	{
-		return getPath('data/$key.json', TEXT, library);
+		return getPath('data/$key.json', TEXT, library, CompatMode.is104());
 	}
 
 	inline static public function shaderFragment(key:String, ?library:String)
 	{
-		return getPath('shaders/$key.frag', TEXT, library);
+		return getPath('shaders/$key.frag', TEXT, library, CompatMode.is104());
 	}
 	inline static public function shaderVertex(key:String, ?library:String)
 	{
-		return getPath('shaders/$key.vert', TEXT, library);
+		return getPath('shaders/$key.vert', TEXT, library, CompatMode.is104());
 	}
 	inline static public function lua(key:String, ?library:String)
 	{
-		return getPath('$key.lua', TEXT, library);
+		return getPath('$key.lua', TEXT, library, CompatMode.is104());
 	}
 
 	static public function video(key:String)
@@ -883,6 +883,14 @@ class Paths
 	}
 
 	inline static public function formatToSongPath(path:String) {
+		// Psych 1.0.4: 空白(含 tab)逐字折叠为 '-', 再 trim; 0.7.3: 只换普通空格
+		if (CompatMode.is104())
+		{
+			var invalidChars104 = ~/[~&;:<>#\s]/g;
+			var hideChars104 = ~/[.,'"%?!]/g;
+			return hideChars104.replace(invalidChars104.replace(path, '-'), '').trim().toLowerCase();
+		}
+
 		var invalidChars = ~/[~&\\;:<>#]/;
 		var hideChars = ~/[.,'"%?!]/;
 
