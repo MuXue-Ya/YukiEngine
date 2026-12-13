@@ -3702,15 +3702,18 @@ class PlayState extends MusicBeatState
 		}
 	}
 
-	/** 类 → 组类型缓存 (1=FlxTypedGroup, 2=FlxTypedSpriteGroup, 0=非组), 避免每帧遍历继承链 */
-	static var groupKindCache:Map<Class<Dynamic>, Int> = new Map();
+	/** 类名 → 组类型缓存 (1=FlxTypedGroup, 2=FlxTypedSpriteGroup, 0=非组)
+		注意: hxcpp 上 Map 不能用 Class 当 key, 所以用类名字符串 */
+	static var groupKindCache:Map<String, Int> = new Map();
 
 	/** 是组就返回 1(普通 FlxTypedGroup) / 2(FlxTypedSpriteGroup), 否则 0 */
 	static function groupKindOf(m:Dynamic):Int
 	{
 		var cls:Class<Dynamic> = Type.getClass(m);
 		if (cls == null) return 0;
-		if (groupKindCache.exists(cls)) return groupKindCache.get(cls);
+		var key:String = Type.getClassName(cls);
+		if (key == null) return 0;
+		if (groupKindCache.exists(key)) return groupKindCache.get(key);
 		var kind:Int = 0;
 		var c:Class<Dynamic> = cls;
 		while (c != null)
@@ -3720,7 +3723,7 @@ class PlayState extends MusicBeatState
 			if (n == 'flixel.group.FlxTypedGroup') { kind = 1; break; }
 			c = Type.getSuperClass(c);
 		}
-		groupKindCache.set(cls, kind);
+		groupKindCache.set(key, kind);
 		return kind;
 	}
 
