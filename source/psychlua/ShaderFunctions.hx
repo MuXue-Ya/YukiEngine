@@ -38,8 +38,12 @@ class ShaderFunctions
 			}
 
 			if(leObj != null) {
+				// 同一对象重复挂同一个 shader: 复用现有实例, 避免每次事件都重新编译 GLSL(编译卡顿)
+				var prev:String = funk.spriteShaderKeys.get(obj);
+				if (prev == shader && Std.isOfType(leObj.shader, FlxRuntimeShader)) return true;
 				var arr:Array<String> = funk.runtimeShaders.get(shader);
 				leObj.shader = new FlxRuntimeShader(arr[0], arr[1]);
+				funk.spriteShaderKeys.set(obj, shader);
 				return true;
 			}
 			#else
@@ -56,6 +60,7 @@ class ShaderFunctions
 
 			if(leObj != null) {
 				leObj.shader = null;
+				funk.spriteShaderKeys.remove(obj);
 				return true;
 			}
 			return false;
@@ -156,7 +161,12 @@ class ShaderFunctions
 				FunkinLua.luaTrace("setShaderBool: Shader is not FlxRuntimeShader!", false, false, FlxColor.RED);
 				return false;
 			}
+			var key:String = obj + '|' + prop;
+			var cache:Dynamic = funk.shaderUniformCache.get(key);
+			if (cache != null && Std.isOfType(cache, Bool) && (cache : Bool) == value)
+				return true;
 			shader.setBool(prop, value);
+			funk.shaderUniformCache.set(key, value);
 			return true;
 			#else
 			FunkinLua.luaTrace("setShaderBool: Platform unsupported for Runtime Shaders!", false, false, FlxColor.RED);
@@ -186,7 +196,12 @@ class ShaderFunctions
 				FunkinLua.luaTrace("setShaderInt: Shader is not FlxRuntimeShader!", false, false, FlxColor.RED);
 				return false;
 			}
+			var key:String = obj + '|' + prop;
+			var cache:Dynamic = funk.shaderUniformCache.get(key);
+			if (cache != null && Std.isOfType(cache, Int) && (cache : Int) == value)
+				return true;
 			shader.setInt(prop, value);
+			funk.shaderUniformCache.set(key, value);
 			return true;
 			#else
 			FunkinLua.luaTrace("setShaderInt: Platform unsupported for Runtime Shaders!", false, false, FlxColor.RED);
@@ -216,7 +231,12 @@ class ShaderFunctions
 				FunkinLua.luaTrace("setShaderFloat: Shader is not FlxRuntimeShader!", false, false, FlxColor.RED);
 				return false;
 			}
+			var key:String = obj + '|' + prop;
+			var cache:Dynamic = funk.shaderUniformCache.get(key);
+			if (cache != null && Std.isOfType(cache, Float) && Math.abs((cache : Float) - value) < 1e-9)
+				return true;	// 值没变, 跳过 uniform 上传
 			shader.setFloat(prop, value);
+			funk.shaderUniformCache.set(key, value);
 			return true;
 			#else
 			FunkinLua.luaTrace("setShaderFloat: Platform unsupported for Runtime Shaders!", false, false, FlxColor.RED);

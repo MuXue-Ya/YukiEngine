@@ -1756,6 +1756,10 @@ class FunkinLua {
 
 	#if (MODS_ALLOWED && !flash && sys)
 	public var runtimeShaders:Map<String, Array<String>> = new Map<String, Array<String>>();
+	/** obj → 已经挂上的 shader 名: 重复 setSpriteShader 同一对象同一 shader 时不再新建(省一次 GLSL 编译/卡顿) */
+	public var spriteShaderKeys:Map<String, String> = new Map<String, String>();
+	/** obj|prop → 上一次 uniform 值: 值没变就跳过 GL 上传 */
+	public var shaderUniformCache:Map<String, Dynamic> = new Map<String, Dynamic>();
 	#end
 
 	public function initLuaShader(name:String, ?glslVersion:Int = 120)
