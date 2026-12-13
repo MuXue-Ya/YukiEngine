@@ -179,6 +179,18 @@ class Main extends Sprite
 		Lib.current.loaderInfo.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, onCrash);
 		#end
 
+		// 启动时按"不限帧"配置一次(vsync=false), 与 Project.xml 对齐
+		applyFramerateAndVsync();
+		// 切后台再回来: 驱动重建 EGL 表面时可能把 swap interval 重置为 1(vsync),
+		// 表现是帧率从 250 掉到 120 且回不来。回来后连续几帧重新关 vsync + 重设帧率。
+		FlxG.signals.postUpdate.add(function() {
+			if (vsyncFixFrames > 0)
+			{
+				vsyncFixFrames--;
+				applyFramerateAndVsync();
+			}
+		});
+
 		#if DISCORD_ALLOWED
 		DiscordClient.prepare();
 		#end
@@ -303,8 +315,25 @@ class Main extends Sprite
 		return null;
 	}
 
+	// 从后台回来的修复窗口: 连续 6 帧重设 vsync/帧率, 覆盖"表面刚重建还没生效"的情况
+	static var vsyncFixFrames:Int = 0;
+
 	function onStageActivate(e:Event):Void
 	{
+		vsyncFixFrames = 6;
+		applyFramerateAndVsync();
+	}
+
+	/** 关掉垂直同步(swap interval = 0)并重新应用用户帧率设置 */
+	function applyFramerateAndVsync():Void
+	{
+		try
+		{
+			var win = Lib.application.window;
+			if (win != null) win.vsync = false;	// lime: 运行时调用 lime_window_set_vsync
+		}
+		catch (eVsync:Dynamic) {}
+
 		if (ClientPrefs.data == null) return;
 		var f:Int = ClientPrefs.data.framerate;
 		if (f > 0)
