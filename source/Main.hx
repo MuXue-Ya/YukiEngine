@@ -152,6 +152,10 @@ class Main extends Sprite
 		addChild(fpsVar);
 		Lib.current.stage.align = "tl";
 		Lib.current.stage.scaleMode = StageScaleMode.NO_SCALE;
+
+		// 从后台回来: 部分机型/驱动会把帧率或交换间隔重置(实测 250 → 120),
+		// 这里重新把用户帧率设置打回去; 也覆盖多次切后台。
+		Lib.current.stage.addEventListener(Event.ACTIVATE, onStageActivate);
 		if (fpsVar != null)
 		{
 			fpsVar.visible = ClientPrefs.data.showFPS;
@@ -299,6 +303,17 @@ class Main extends Sprite
 		return null;
 	}
 
+	function onStageActivate(e:Event):Void
+	{
+		if (ClientPrefs.data == null) return;
+		var f:Int = ClientPrefs.data.framerate;
+		if (f > 0)
+		{
+			FlxG.updateFramerate = f;
+			FlxG.drawFramerate = f;
+		}
+	}
+
 	function onCrash(e:UncaughtErrorEvent):Void
 	{
 		var errMsg:String = "";
@@ -334,7 +349,7 @@ class Main extends Sprite
 
 		errMsg += "====== YukiEngine 崩溃报告 / Crash Report ======\n\n";
 		errMsg += "时间 / Time: " + Date.now().toString() + "\n";
-		errMsg += "版本 / Version: YukiEngine v0.01 (based on Psych Engine 0.7.3 Mobile)\n";
+		errMsg += "版本 / Version: " + backend.YukiVersion.DISPLAY + " (based on Psych Engine 0.7.3 Mobile)\n";
 
 		#if mobile
 		// 设备信息(读系统属性, 失败则跳过)

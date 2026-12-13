@@ -39,7 +39,7 @@ class FPSCounter extends Sprite
 			: Std.int(bytes / MB) + 'MB';
 	}
 
-	public static var engineVersion:String = 'YukiEngine v0.1';	// 版本行, 想改显示在这改这里
+	public static var engineVersion:String = backend.YukiVersion.DISPLAY;	// 版本行, 统一取 backend.YukiVersion
 
 	// FPS 环形时间窗(替代 push+shift 的 O(n) 搬移); 容量必须大于最高刷新率, 否则高刷屏会顶满封顶显示
 	static inline var TIMES_CAP:Int = 512;

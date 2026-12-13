@@ -103,7 +103,7 @@ class MainMenuState extends MusicBeatState
 		titleText.setFormat(Paths.font('zhongwen.ttf'), 52, MD3Theme.onSurface);
 		add(titleText);
 
-		var subText:FlxText = new FlxText(48, 208, 0, 'YukiEngine v0.01  |  Psych Engine ' + psychEngineVersion, 16);
+		var subText:FlxText = new FlxText(48, 208, 0, backend.YukiVersion.DISPLAY + '  |  Psych Engine ' + psychEngineVersion, 16);
 		subText.setFormat(Paths.font('zhongwen.ttf'), 16, MD3Theme.onSurfaceVariant);
 		add(subText);
 

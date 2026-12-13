@@ -190,7 +190,7 @@ class OptionsState extends MusicBeatState
 		MD3Page.title(this, '设 置');
 
 		// 左面板底部版本信息(与主菜单左下角呼应, 填充导航卡留白)
-		var verText:FlxText = new FlxText(leftX + 24, panelY + panelH - 32, leftW - 48, 'YukiEngine v0.01', 13);
+		var verText:FlxText = new FlxText(leftX + 24, panelY + panelH - 32, leftW - 48, backend.YukiVersion.DISPLAY, 13);
 		verText.setFormat(Paths.font("zhongwen.ttf"), 13, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.LEFT);
 		verText.alpha = 0.55;
 		add(verText);
@@ -414,6 +414,9 @@ class OptionsState extends MusicBeatState
 		addOption(option);
 
 		var option:Option = new Option('幽灵按键', "开启后，方向上没有音符时\n按键不会被判为Miss。", 'ghostTapping', 'bool');
+		addOption(option);
+
+		var option:Option = new Option('对手推条', "开启后，对手每命中一个音符都会把你往回推一点，\n血量低于 0.1 时停手（不会直接被推死）。", 'opponentPush', 'bool');
 		addOption(option);
 
 		var option:Option = new Option('异步判定', "按真实按下时刻判定，而不是按哪一帧检测到。\n键盘用事件时刻，触屏回扣\"按下→轮询\"的延迟，\n大幅降低手感误差。", 'asyncJudgement', 'bool');

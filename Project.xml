@@ -2,7 +2,7 @@
 <project>
 	<!-- _________________________ Application Settings _________________________ -->
 
-	<app title="YukiEngine" file="YukiEngine" packageName="com.muxue.yukiengine" package="com.muxue.yukiengine" main="Main" version="1.2.2" company="MuXue" />
+	<app title="YukiEngine" file="YukiEngine" packageName="com.muxue.yukiengine" package="com.muxue.yukiengine" main="Main" version="1.0" company="MuXue" />
 
 	<!--Switch Export with Unique ApplicationID and Icon-->
 	<set name="APP_ID" value="0x0100f6c013bbc000" />
