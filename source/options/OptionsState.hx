@@ -416,9 +416,6 @@ class OptionsState extends MusicBeatState
 		var option:Option = new Option('幽灵按键', "开启后，方向上没有音符时\n按键不会被判为Miss。", 'ghostTapping', 'bool');
 		addOption(option);
 
-		var option:Option = new Option('对手推条', "开启后，对手每命中一个音符都会把你往回推一点，\n血量低于 0.1 时停手（不会直接被推死）。", 'opponentPush', 'bool');
-		addOption(option);
-
 		var option:Option = new Option('异步判定', "按真实按下时刻判定，而不是按哪一帧检测到。\n键盘用事件时刻，触屏回扣\"按下→轮询\"的延迟，\n大幅降低手感误差。", 'asyncJudgement', 'bool');
 
 		addOption(option);

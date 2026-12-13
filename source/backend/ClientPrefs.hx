@@ -17,7 +17,6 @@ import states.TitleState;
 	public var uiTheme:String = '猫耳娘紫';	// 界面配色主题, 见 ui.md3.MD3Theme
 	public var compatMode:String = '自动';	// mod script compatibility: 自动 / 0.6.3 / 0.7.3 / 1.0.4
 	public var perfDiag:Bool = false;	// 性能诊断: 下一首歌逐帧记录耗时到 debug/perf_log.md, 曲终自动关闭
-	public var opponentPush:Bool = false;	// 对手推条: 对手命中时反向扣玩家血(最低到 0.1 以上, 不会直接推死)
 	public var flashing:Bool = true;
 	public var autoPause:Bool = true;
 	public var antialiasing:Bool = true;

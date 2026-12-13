@@ -3964,7 +3964,7 @@ class PlayState extends MusicBeatState
 
 		if(opponentVocals.length <= 0) vocals.volume = 1;
 		// 对手推条(玩法调整可开): 对手命中时反向扣血, 血量低于 0.1 就停手, 不会把玩家直接推死
-		if (ClientPrefs.data.opponentPush && health > 0.1) health -= 0.023;
+		if (health > 0.1 && ClientPrefs.getGameplaySetting('opponentpush') == true) health -= 0.023;
 		strumPlayAnim(true, Std.int(Math.abs(note.noteData)), Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
 		note.hitByOpponent = true;
 		

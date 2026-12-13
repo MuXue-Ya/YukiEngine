@@ -101,6 +101,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		optionsArray.push(new GameplayOption('Practice Mode', 'practice', 'bool', false));
 		optionsArray.push(new GameplayOption('Botplay', 'botplay', 'bool', false));
 		optionsArray.push(new GameplayOption('Smooth Health Bar', 'smoothhealth', 'bool', true));
+		optionsArray.push(new GameplayOption('Opponent Push', 'opponentpush', 'bool', false));
 	}
 
 	public function getOptionByName(name:String)
@@ -128,6 +129,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 			case 'Practice Mode': '练习模式';
 			case 'Botplay': '猫娘替你打喵';
 			case 'Smooth Health Bar': '平滑血条';
+			case 'Opponent Push': '对手推条';
 			default: name;
 		}
 	}
