@@ -3702,18 +3702,26 @@ class PlayState extends MusicBeatState
 		}
 	}
 
+	/** 类 → 组类型缓存 (1=FlxTypedGroup, 2=FlxTypedSpriteGroup, 0=非组), 避免每帧遍历继承链 */
+	static var groupKindCache:Map<Class<Dynamic>, Int> = new Map();
+
 	/** 是组就返回 1(普通 FlxTypedGroup) / 2(FlxTypedSpriteGroup), 否则 0 */
 	static function groupKindOf(m:Dynamic):Int
 	{
-		var c:Class<Dynamic> = Type.getClass(m);
+		var cls:Class<Dynamic> = Type.getClass(m);
+		if (cls == null) return 0;
+		if (groupKindCache.exists(cls)) return groupKindCache.get(cls);
+		var kind:Int = 0;
+		var c:Class<Dynamic> = cls;
 		while (c != null)
 		{
 			var n:String = Type.getClassName(c);
-			if (n == 'flixel.group.FlxTypedSpriteGroup') return 2;
-			if (n == 'flixel.group.FlxTypedGroup') return 1;
+			if (n == 'flixel.group.FlxTypedSpriteGroup') { kind = 2; break; }
+			if (n == 'flixel.group.FlxTypedGroup') { kind = 1; break; }
 			c = Type.getSuperClass(c);
 		}
-		return 0;
+		groupKindCache.set(cls, kind);
+		return kind;
 	}
 
 	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Hurt Notes

@@ -211,6 +211,31 @@ class Main extends Sprite
 	// ===== 崩溃报告辅助: 列出缺帧精灵 =====
 	static var nulFound:Int = 0;	// 缺帧精灵已记录条数(限制报告体积)
 
+	/** 顶层成员清单: 崩溃报告里 state/11 这类下标到底对应哪个组 */
+	static function collectTopMembers():String
+	{
+		var sb:StringBuf = new StringBuf();
+		try
+		{
+			var mem:Array<Dynamic> = groupMembersOf(FlxG.state);
+			if (mem == null) return '';
+			var n:Int = 0;
+			for (i in 0...mem.length)
+			{
+				var m:Dynamic = mem[i];
+				var cls:String = 'null';
+				if (m != null)
+				{
+					try { cls = Type.getClassName(Type.getClass(m)); } catch (e:Dynamic) {}
+				}
+				sb.add('  ' + i + ':' + cls + '\n');
+				if (++n >= 40) break;
+			}
+		}
+		catch (e:Dynamic) {}
+		return sb.toString();
+	}
+
 	static function collectNullFrameSprites():String
 	{
 		nulFound = 0;
@@ -242,7 +267,13 @@ class Main extends Sprite
 			if ((spr.frames == null || spr.frame == null) && nulFound < 40)
 			{
 				nulFound++;
-				sb.add('  - ' + child + (spr.visible ? '' : ' (hidden)') + '\n');
+				var extra:String = '';
+				if (Std.isOfType(spr, objects.Character))
+				{
+					var ch:objects.Character = cast spr;
+					extra = ch.isAnimateAtlas ? ' (animate)' : ' (sparrow)';
+				}
+				sb.add('  - ' + child + (spr.visible ? '' : ' (hidden)') + extra + '\n');
 			}
 		}
 	}
@@ -385,7 +416,9 @@ class Main extends Sprite
 		// 缺帧精灵清单: 一旦被绘制就是 FlxSprite.draw 空引用, 崩溃报告直接点名
 		try
 		{
+			var topMembers:String = collectTopMembers();
 			var nullFrames:String = collectNullFrameSprites();
+			errMsg += "\n顶层成员 / Top-level members:\n" + (topMembers.length > 0 ? topMembers : "  (无)\n");
 			errMsg += "\n缺帧精灵 / Null-frame sprites:\n" + (nullFrames.length > 0 ? nullFrames : "  (无)\n");
 		} catch (nfE:Dynamic) {}
 

@@ -469,6 +469,8 @@ class Character extends FlxSprite
 			atlas.draw();
 			return;
 		}
+		// 兜底: 缺图/图集失败的角色不画, 也不让 FlxSprite.draw 空引用闪退
+		if(frames == null || frame == null) return;
 		super.draw();
 	}
 
