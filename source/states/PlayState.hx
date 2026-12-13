@@ -2122,6 +2122,24 @@ class PlayState extends MusicBeatState
 						if (Math.abs(oDiff) > vTol && Math.abs(oDiff) < 3000) opponentVocals.time = audioPos;
 					}
 				}
+
+				// 人声看门狗: 模组事件/视频/音频焦点切换后可能出现"人声停在 0/停住, 伴奏还在播"
+				// (perf_log: v 从 7ms 掉到 -35596 后每秒再掉 1s, 一直滑到 -180s)。
+				// 仅靠上面的偏移修正修不回来(偏移 >3000ms 被当作跳变跳过), 这里直接把它拉回伴奏位置并续播。
+				if (vocals != null && vocals.length > 0)
+				{
+					var stalled:Bool = !vocals.playing || (vocals.time < 1 && audioPos > 5000);
+					if (stalled)
+					{
+						vocals.time = audioPos;
+						vocals.play();
+						if (vocalsFixCount <= 8)
+						{
+							vocalsFixCount++;
+							backend.PerfProbe.log('[音画] 人声停滞, 已贴回伴奏 ' + Math.round(audioPos) + 'ms');
+						}
+					}
+				}
 			}
 		}
 
