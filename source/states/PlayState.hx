@@ -3639,32 +3639,44 @@ class PlayState extends MusicBeatState
 	}
 
 	var sanitizeTimer:Int = 0;
-	/** 兜底: 缺图/图集加载失败会产生 frames==null 的精灵, FlxSprite.draw 会直接空引用闪退。
-		递归给这类精灵补 1x1 空帧; Animate 角色图集无效时退回普通精灵绘制。 */
-	function sanitizeSprites():Void
+	var sanitizeLogs:Int = 0;
+	override function draw():Void
 	{
-		sanitizeGroup(this);
+		// 绘制前兜底一次: 本帧内新加进树里的精灵也能被补成空帧, 不会拖到下一帧才修
+		sanitizeSprites();
+		super.draw();
 	}
 
-	function sanitizeGroup(g:Dynamic):Void
+	/** 兜底: 缺图/图集加载失败会产生 frames==null(或 frame==null) 的精灵, FlxSprite.draw 会空引用闪退。
+		给这类精灵补 1x1 空帧; Animate 角色图集无效时退回普通精灵绘制。
+		注意: hxcpp 上 Reflect.field 读不到 FlxTypedSpriteGroup 的 members(getter), 必须按类型强转。 */
+	function sanitizeSprites():Void
 	{
-		var mem:Array<Dynamic> = null;
-		try { mem = Reflect.field(g, 'members'); } catch (e:Dynamic) {}
-		if (mem == null) return;
-		for (m in mem)
+		var top:flixel.group.FlxGroup.FlxTypedGroup<flixel.FlxBasic> = cast this;
+		sanitizeList(top.members);
+	}
+
+	function sanitizeList(list:Array<flixel.FlxBasic>):Void
+	{
+		if (list == null) return;
+		for (b in list)
 		{
-			if (m == null) continue;
-			// 组: 直接读 members 判断 (hxcpp 上 Reflect.hasField 对类字段不可靠)
-			// FlxTypedSpriteGroup 本身也是 FlxSprite, 必须先当组递归, 否则只会补到组自己的空图
-			var subMem:Array<Dynamic> = null;
-			try { subMem = Reflect.field(m, 'members'); } catch (e2:Dynamic) {}
-			if (subMem != null)
+			if (b == null) continue;
+			var kind:Int = groupKindOf(b);
+			if (kind == 2)
 			{
-				sanitizeGroup(m);
+				var sg:flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup<flixel.FlxSprite> = cast b;
+				sanitizeList(cast sg.members);
 				continue;
 			}
-			if (!Std.isOfType(m, FlxSprite)) continue;
-			var spr:FlxSprite = cast m;
+			if (kind == 1)
+			{
+				var g:flixel.group.FlxGroup.FlxTypedGroup<flixel.FlxBasic> = cast b;
+				sanitizeList(g.members);
+				continue;
+			}
+			if (!Std.isOfType(b, FlxSprite)) continue;
+			var spr:FlxSprite = cast b;
 			#if flxanimate
 			if (Std.isOfType(spr, objects.Character))
 			{
@@ -3673,13 +3685,35 @@ class PlayState extends MusicBeatState
 				{
 					ch.isAnimateAtlas = false;
 					ch.atlas = null;
-					if (ch.frames == null) ch.makeGraphic(1, 1, 0x00000000);
 				}
 			}
 			#end
-			if (spr.frames == null)
+			// Animate 角色用 atlas 自己绘制, frames 为 null 属正常, 不补
+			if (Std.isOfType(spr, objects.Character) && (cast spr : objects.Character).isAnimateAtlas) continue;
+			if (spr.frames == null || spr.frame == null)
+			{
+				if (sanitizeLogs < 20)
+				{
+					sanitizeLogs++;
+					backend.DebugLog.add('sanitize', 'blanked ' + Type.getClassName(Type.getClass(spr)));
+				}
 				spr.makeGraphic(1, 1, 0x00000000);
+			}
 		}
+	}
+
+	/** 是组就返回 1(普通 FlxTypedGroup) / 2(FlxTypedSpriteGroup), 否则 0 */
+	static function groupKindOf(m:Dynamic):Int
+	{
+		var c:Class<Dynamic> = Type.getClass(m);
+		while (c != null)
+		{
+			var n:String = Type.getClassName(c);
+			if (n == 'flixel.group.FlxTypedSpriteGroup') return 2;
+			if (n == 'flixel.group.FlxTypedGroup') return 1;
+			c = Type.getSuperClass(c);
+		}
+		return 0;
 	}
 
 	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Hurt Notes

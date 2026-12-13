@@ -222,7 +222,7 @@ class Main extends Sprite
 	static function walkState(obj:Dynamic, path:String, sb:StringBuf, depth:Int):Void
 	{
 		if (obj == null || depth > 8 || nulFound >= 40) return;
-		var mem:Array<Dynamic> = Reflect.field(obj, 'members');
+		var mem:Array<Dynamic> = groupMembersOf(obj);
 		if (mem == null) return;
 		for (i in 0...mem.length)
 		{
@@ -231,21 +231,42 @@ class Main extends Sprite
 			var cls:String = "?";
 			try { cls = Type.getClassName(Type.getClass(m)); } catch (e:Dynamic) {}
 			var child:String = path + '/' + i + ':' + cls;
-			var subMem:Array<Dynamic> = null;
-			try { subMem = Reflect.field(m, 'members'); } catch (e:Dynamic) {}
-			if (subMem != null)
+			var sub:Array<Dynamic> = groupMembersOf(m);
+			if (sub != null)
 			{
 				walkState(m, child, sb, depth + 1);
 				continue;
 			}
 			if (!Std.isOfType(m, flixel.FlxSprite)) continue;
 			var spr:FlxSprite = cast m;
-			if (spr.frames == null && nulFound < 40)
+			if ((spr.frames == null || spr.frame == null) && nulFound < 40)
 			{
 				nulFound++;
 				sb.add('  - ' + child + (spr.visible ? '' : ' (hidden)') + '\n');
 			}
 		}
+	}
+
+	/** 取组成员: FlxTypedGroup 是普通字段, FlxTypedSpriteGroup 是 getter(hxcpp Reflect.field 读不到) */
+	static function groupMembersOf(o:Dynamic):Array<Dynamic>
+	{
+		var c:Class<Dynamic> = Type.getClass(o);
+		while (c != null)
+		{
+			var n:String = Type.getClassName(c);
+			if (n == 'flixel.group.FlxTypedSpriteGroup')
+			{
+				var sg:flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup<flixel.FlxSprite> = cast o;
+				return cast sg.members;
+			}
+			if (n == 'flixel.group.FlxTypedGroup')
+			{
+				var g:flixel.group.FlxGroup.FlxTypedGroup<flixel.FlxBasic> = cast o;
+				return cast g.members;
+			}
+			c = Type.getSuperClass(c);
+		}
+		return null;
 	}
 
 	function onCrash(e:UncaughtErrorEvent):Void
