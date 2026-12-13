@@ -150,6 +150,11 @@ class PlayState extends MusicBeatState
 	public var spawnTime:Float = 2000;
 
 	public var inst:FlxSound;
+	// Inst 后台解码: 谱面/脚本加载期间并行解码, 主线程在 startCallback 前 join(省掉进歌同步解码 ~633ms)
+	var instBgMutex:sys.thread.Mutex = new sys.thread.Mutex();
+	var instBgDone:Bool = true;
+	var instBgStarted:Bool = false;
+	var instBgSound:openfl.media.Sound = null;
 	public var vocals:FlxSound;
 	public var opponentVocals:FlxSound;
 
@@ -749,6 +754,30 @@ class PlayState extends MusicBeatState
 		// 同一批脚本里的图集字面量预载: 避免打歌途中首次使用时解码+纹理上传造成 GPU 停顿
 		backend.LuaImageScan.scan(scanPaths);
 		#end
+
+		// join Inst 后台解码(此时通常已解完, 和谱面/脚本加载重叠掉了原本的同步 633ms)
+		if (instBgStarted)
+		{
+			while (true)
+			{
+				instBgMutex.acquire();
+				var iDone:Bool = instBgDone;
+				instBgMutex.release();
+				if (iDone) break;
+				Sys.sleep(0.002);
+			}
+			instBgMutex.acquire();
+			var iSnd:openfl.media.Sound = instBgSound;
+			instBgMutex.release();
+			if (iSnd != null)
+			{
+				try { inst.loadEmbedded(iSnd); } catch (eJoin:Dynamic) {}
+			}
+		}
+		if (inst.length <= 0)
+		{
+			try { inst.loadEmbedded(Paths.inst(SONG.song)); } catch (eInstFallback:Dynamic) {}
+		}
 
 		startCallback();
 		RecalculateRating();
@@ -1564,12 +1593,37 @@ class PlayState extends MusicBeatState
 			}
 		}
 
-		// 主线程解 Inst —— 与后台 vocals 解码并行
+		// Inst: 起后台线程解码(和谱面构建/脚本加载重叠), 主线程在 startCallback 前再 join 挂载
 		inst = new FlxSound();
-		try {
-			inst.loadEmbedded(Paths.inst(songData.song));
+		var instKey:String = Paths.formatToSongPath(songData.song) + '/Inst';
+		var preInst:openfl.media.Sound = null;
+		#if (cpp && mobile)
+		preInst = backend.AudioPreload.take('songs:$instKey');	// 选歌页预载命中就直接用
+		#end
+		if (preInst != null)
+		{
+			instBgStarted = true;
+			instBgDone = true;
+			instBgSound = preInst;
 		}
-		catch(e:Dynamic) {}
+		else
+		{
+			var instFilePath:String = Paths.songSoundFile(instKey);
+			if (instFilePath != null)
+			{
+				instBgStarted = true;
+				instBgDone = false;
+				sys.thread.Thread.create(function() {
+					var s:openfl.media.Sound = null;
+					try { s = openfl.media.Sound.fromFile(instFilePath); }
+					catch (eInst:Dynamic) { s = null; }
+					instBgMutex.acquire();
+					instBgSound = s;
+					instBgDone = true;
+					instBgMutex.release();
+				});
+			}
+		}
 
 		// 等 vocals 后台解码完再挂载(通常此刻已就绪); 槽位为空回退主线程 Paths.voices(嵌入资产/解析分歧)
 		try
