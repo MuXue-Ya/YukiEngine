@@ -5,8 +5,10 @@
 > **JudgeClock 锁相环判定钟**，以及 Psych 1.0.4 兼容层的设计思路，均移植或借鉴自 SeiunEngine。
 > 没有这份开源实现，这部分不会这么快落地。
 
-**仓库：<https://github.com/MuXue-Ya/YukiEngine>**
-（旧仓库与历史存档：<https://github.com/MuXue-Ya/YukiEngine-Old>）
+**SeiunEngine 仓库：<https://github.com/mohong2/FNF-SeiunEngine>**
+
+> 本项目仓库：<https://github.com/MuXue-Ya/YukiEngine>
+> 旧仓库与历史存档：<https://github.com/MuXue-Ya/YukiEngine-Old>
 
 ---
 
