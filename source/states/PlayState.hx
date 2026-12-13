@@ -2269,6 +2269,10 @@ class PlayState extends MusicBeatState
 							var strum:StrumNote = strumGroup.members[daNote.noteData];
 							daNote.followStrumNote(strum, fakeCrochet, songSpeed / playbackRate);
 
+							// OGL: 屏幕外的音符直接不提交绘制(FlxGroup.draw 会跳过 visible=false 的成员),
+							// 省掉每帧的矩阵计算与一次 draw call; 判定只用 strumTime, 不受 visible 影响。
+							daNote.visible = (daNote.y > -400 && daNote.y < FlxG.height + 400);
+
 							if(daNote.mustPress)
 							{
 								if(cpuControlled && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
