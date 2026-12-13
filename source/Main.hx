@@ -450,6 +450,31 @@ class Main extends Sprite
 		Sys.println(errMsg);
 		Sys.println("Crash dump saved in " + Path.normalize(path));
 
+		// 自定义崩溃界面: 显示错误与位置, 底部给反馈链接与返回菜单; 切换失败则退回弹窗
+		try
+		{
+			if (!states.CrashState.crashScreenShown)
+			{
+				var screenInfo:String = "";
+				screenInfo += "错误 / Error\n" + errorStr + "\n\n";
+				if (firstStack != '') screenInfo += "位置 / At\n" + firstStack + "\n\n";
+				try
+				{
+					if (states.PlayState.SONG != null && states.PlayState.SONG.song != null)
+						screenInfo += "歌曲 / Song: " + states.PlayState.SONG.song + "\n";
+				} catch (songE:Dynamic) {}
+				screenInfo += "\n详细堆栈已写入崩溃日志，可点下方按钮反馈。";
+
+				states.CrashState.crashScreenShown = true;
+				FlxG.switchState(new states.CrashState(screenInfo, (#if mobile StorageSystem.getDirectory() + #end "crash/") + path));
+				return;
+			}
+		}
+		catch (csE:Dynamic)
+		{
+			states.CrashState.crashScreenShown = false;
+		}
+
 		// 弹窗只显示简短摘要(完整内容在日志文件里)
 		var shortMsg:String = "";
 		shortMsg += "中文：游戏遇到严重错误，即将关闭。\n";
