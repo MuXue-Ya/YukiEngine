@@ -900,6 +900,27 @@ class Paths
 
 	public static var currentTrackedSounds:Map<String, Sound> = [];
 	
+	/** 预载并常驻一个音效/音乐: 进曲/回菜单都不再被 clearStoredMemory 清掉。
+		用于倒数音效、暂停曲这类每局必用的小文件, 避免每首歌都重新解码(实测四个倒数音效 530ms)。 */
+	public static function soundKeep(key:String, ?path:String = 'sounds', ?library:String):Sound
+	{
+		#if MODS_ALLOWED
+		var modLibPath:String = '';
+		if (library != null) modLibPath = '$library/';
+		modLibPath += '$path';
+		var file:String = modsSounds(modLibPath, key);
+		if (FileSystem.exists(file))
+		{
+			excludeAsset(file);
+			return returnSound(path, key, library);
+		}
+		#end
+		var gotten:String = getPath('$path/$key.$SOUND_EXT', SOUND, library);
+		gotten = gotten.substring(gotten.indexOf(':') + 1, gotten.length);
+		excludeAsset(gotten);
+		return returnSound(path, key, library);
+	}
+
 	public static function returnSound(path:Null<String>, key:String, ?library:String) {
 		#if MODS_ALLOWED
 		var modLibPath:String = '';

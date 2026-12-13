@@ -81,6 +81,10 @@ class TitleState extends MusicBeatState
 		#end
 		Mods.loadTopMod();
 
+		// 启动时就把每局必用的短音效(倒数音效/暂停曲)解码并常驻, 别让第一首歌进歌时再付这 ~0.5s
+		for (__k in ['intro3', 'intro2', 'intro1', 'introGo']) Paths.soundKeep(__k);
+		Paths.soundKeep('freakyMenu', 'music');
+
 		FlxG.fixedTimestep = false;
 		FlxG.game.focusLostFramerate = 60;
 		FlxG.keys.preventDefaultKeys = [TAB];

@@ -767,13 +767,13 @@ class PlayState extends MusicBeatState
 		Paths.getSparrowAtlas(splashSkin);
 
 		if (PauseSubState.songName != null)
-			Paths.music(PauseSubState.songName);
+			Paths.soundKeep(PauseSubState.songName, 'music');
 		else if(Paths.formatToSongPath(ClientPrefs.data.pauseMusic) != 'none')
-			Paths.music(Paths.formatToSongPath(ClientPrefs.data.pauseMusic));
+			Paths.soundKeep(Paths.formatToSongPath(ClientPrefs.data.pauseMusic), 'music');
 
 		// 退出打歌要放的菜单曲: 不预载实测卡 265ms(尖帧 303ms)
 		if (Paths.formatToSongPath(ClientPrefs.data.pauseMusic) != 'freakymenu')
-			Paths.music('freakyMenu');
+			Paths.soundKeep('freakyMenu', 'music');
 
 		resetRPC();
 
@@ -1106,10 +1106,11 @@ class PlayState extends MusicBeatState
 		var introAlts:Array<String> = introAssets.get(stageUI);
 		for (asset in introAlts) Paths.image(asset);
 
-		Paths.sound('intro3' + introSoundsSuffix);
-		Paths.sound('intro2' + introSoundsSuffix);
-		Paths.sound('intro1' + introSoundsSuffix);
-		Paths.sound('introGo' + introSoundsSuffix);
+		// 常驻: 每首歌都要用, 不随 clearStoredMemory 清掉(否则每首歌重新解码 ~530ms)
+		Paths.soundKeep('intro3' + introSoundsSuffix);
+		Paths.soundKeep('intro2' + introSoundsSuffix);
+		Paths.soundKeep('intro1' + introSoundsSuffix);
+		Paths.soundKeep('introGo' + introSoundsSuffix);
 	}
 
 	public function startCountdown()
