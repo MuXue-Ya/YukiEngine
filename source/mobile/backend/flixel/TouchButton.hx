@@ -1,4 +1,8 @@
 package mobile.backend.flixel;
+/*
+ * 其中极快轻点(_pendingTap)与按下时刻记录逻辑改写自 Seiun Engine 的 FlxButton
+ * (https://github.com/mohong2/FNF-SeiunEngine, Apache License 2.0)。
+*/
 
 import flixel.FlxCamera;
 import flixel.FlxG;

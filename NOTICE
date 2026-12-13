@@ -1,0 +1,74 @@
+YukiEngine
+==========
+
+YukiEngine is a personal Android port / fork of Friday Night Funkin' - Psych Engine 0.7.3,
+distributed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software derived from Seiun Engine (FNF-SeiunEngine),
+Copyright (C) mo_hong and Seiun Engine contributors
+  https://github.com/mohong2/FNF-SeiunEngine
+  Licensed under the Apache License, Version 2.0.
+
+Portions derived from Seiun Engine in this project (all modified for YukiEngine):
+  - source/backend/JudgeClock.hx
+      Judge clock (first-order phase-locked loop mapping event timestamps to song time),
+      adapted from Seiun Engine's backend/JudgeClock.hx.
+  - source/mobile/backend/input/TouchPressTime.hx
+      Per-touch press timestamp registry, extended from the SDL-timestamp approach
+      used by Seiun Engine's touch pipeline.
+  - source/mobile/backend/flixel/TouchButton.hx
+      Fast-tap (_pendingTap) handling and per-press timestamp capture,
+      adapted from Seiun Engine's FlxButton.
+  - Psych 1.0.x compatibility design (mod-first asset lookup order,
+    formatToSongPath whitespace rules, tween callback tag semantics)
+      modeled after Seiun Engine's CompatEngine / CompatDetect / Paths.
+
+Psych Engine
+  Copyright (C) Shadow Mario, RiverOaken, Yoshubs and Psych Engine contributors
+  https://github.com/ShadowMario/FNF-PsychEngine
+
+Friday Night Funkin'
+  Copyright (C) ninjamuffin99, PhantomArcade, evilsk8r, kawaisprite
+  https://github.com/FunkinCrew/Funkin
+
+Other credits
+  - Crash handler: sqirra-rng (Izzy Engine)
+  - Mobile Hitbox base: StarNova / Cream.BR
+  - HaxeFlixel / openfl / lime
+
+--------------------------------------------------------------------------------
+Upstream attribution notices from Seiun Engine's NOTICE file (reproduced for
+compliance with Apache License 2.0, section 4(d)):
+
+Seiun Engine (FNF-SeiunEngine)
+==============================
+
+Author and maintainer: mo_hong
+  https://github.com/mohong2/FNF-SeiunEngine
+
+Seiun Engine is a fork of Friday Night Funkin' - Psych Engine (0.6.3),
+distributed under the Apache License, Version 2.0 (see LICENSE).
+
+Psych Engine
+  Copyright (C) Shadow Mario, RiverOaken, Yoshubs and Psych Engine
+  contributors (https://github.com/ShadowMario/FNF-PsychEngine)
+
+Friday Night Funkin'
+  Copyright (C) ninjamuffin99, PhantomArcade, evilsk8r, kawaisprite
+  (https://github.com/FunkinCrew/Funkin)
+
+Codename Engine (design attribution, no source code included)
+  The mod-state scripting system and the pack.json mod API
+  (stateReplacements / substateReplacements, CNE chart format
+  import/export) are modeled after Codename Engine by the CodenameCrew
+  team (https://github.com/CodenameCrew/CodenameEngine).
+  This project is NOT a fork of Codename Engine and does not
+  distribute Codename Engine source code.
+
+Funkin-Psych-Online (online slice reference)
+  The online menu UI, the room/protocol model and the server-side room
+  semantics were ported from / modelled after Funkin-Psych-Online and its
+  companion Funkin-Online-Server (https://github.com/Snirozu/Funkin-Psych-Online),
+  distributed under the Apache License, Version 2.0.
+  The bundled online slice is this project's own Haxe implementation; no
+  TypeScript or Node source from those repositories is distributed here.

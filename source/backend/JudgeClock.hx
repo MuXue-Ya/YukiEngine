@@ -1,4 +1,8 @@
 package backend;
+/*
+ * 移植/改写自 Seiun Engine (https://github.com/mohong2/FNF-SeiunEngine) 的 JudgeClock,
+ * Apache License 2.0. 修改: 注释与接入方式为 YukiEngine 调整, 算法语义保持一致。
+*/
 
 /**
 	判定钟(移植自 SeiunEngine 的 JudgeClock 思路):

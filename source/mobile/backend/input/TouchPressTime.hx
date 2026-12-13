@@ -1,4 +1,8 @@
 package mobile.backend.input;
+/*
+ * 参考 Seiun Engine 的触摸时间戳管线实现 (Apache License 2.0),
+ * 增加按触点 id 记录与查询, 供逐轨异步判定使用。
+*/
 
 import lime.ui.Touch;
 

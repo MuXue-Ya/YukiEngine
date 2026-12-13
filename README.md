@@ -74,3 +74,5 @@ haxelib run lime build android -release
 ## 许可
 
 本项目遵循 Apache License 2.0，详见 [LICENSE](LICENSE)。
+本项目包含移植自 SeiunEngine 的代码（JudgeClock 判定钟、触控时间戳/快速轻点逻辑、1.0.x 兼容层设计），
+按照 Apache-2.0 第 4 条，相关归属与修改说明见 [NOTICE](NOTICE)，移植文件头也带有出处声明。
