@@ -142,3 +142,5 @@ jobs:
           # 直链下载通道: release 资产是原始 APK 文件, 不经 artifact 的 zip 打包
           gh release view ci-latest >/dev/null 2>&1 || gh release create ci-latest             --title "CI 最新构建"             --notes "master 每次构建自动覆盖；下载 YukiEngine-release.apk 直接安装。"             --prerelease || true
           gh release upload ci-latest export/release/android/bin/app/build/outputs/apk/release/*.apk --clobber
+          # Apache-2.0 合规: 许可证与归属声明随包提供
+          gh release upload ci-latest LICENSE NOTICE --clobber
