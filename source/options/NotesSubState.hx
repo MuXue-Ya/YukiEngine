@@ -1,7 +1,5 @@
 package options;
 
-import flixel.addons.display.FlxBackdrop;
-import flixel.addons.display.FlxGridOverlay;
 import flixel.addons.display.shapes.FlxShapeCircle;
 import flixel.input.keyboard.FlxKey;
 import flixel.input.gamepad.FlxGamepadInputID;
@@ -9,6 +7,11 @@ import lime.system.Clipboard;
 import flixel.util.FlxGradient;
 import objects.StrumNote;
 import objects.Note;
+
+import ui.md3.MD3Page;
+import ui.md3.MD3Theme;
+import ui.md3.MD3Rounded;
+import ui.md3.FrostPanel;
 
 import shaders.RGBPalette;
 import shaders.RGBPalette.RGBShaderReference;
@@ -27,6 +30,8 @@ class NotesSubState extends MusicBeatSubstate
 
 	var copyButton:FlxSprite;
 	var pasteButton:FlxSprite;
+	var copyHolder:FlxSprite;
+	var pasteHolder:FlxSprite;
 
 	var colorGradient:FlxSprite;
 	var colorGradientSelector:FlxSprite;
@@ -54,26 +59,25 @@ class NotesSubState extends MusicBeatSubstate
 		DiscordClient.changePresence("Note Colors Menu", null);
 		#end
 		
-		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
-		bg.color = 0xFFEA71FD;
+		// MD3: 主题底色 + 底部压暗, 与设置页同一观感
+		var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, MD3Theme.surface);
 		bg.screenCenter();
-		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
+		var botShade:FlxSprite = new FlxSprite(0, FlxG.height * 0.6);
+		botShade.pixels = MD3Rounded.createVerticalGradient(8, Std.int(FlxG.height * 0.4) + 1, 0x000000, 0.0, 0.22);
+		add(botShade);
+		var topGlow:FlxSprite = new FlxSprite(0, 0);
+		topGlow.pixels = MD3Rounded.createVerticalGradient(8, Std.int(FlxG.height * 0.55), MD3Theme.primary, 0.10, 0.0);
+		add(topGlow);
 
-		var grid:FlxBackdrop = new FlxBackdrop(FlxGridOverlay.createGrid(80, 80, 160, 160, true, 0x33FFFFFF, 0x0));
-		grid.velocity.set(40, 40);
-		grid.alpha = 0;
-		FlxTween.tween(grid, {alpha: 1}, 0.5, {ease: FlxEase.quadOut});
-		add(grid);
-
-		modeBG = new FlxSprite(215, 85).makeGraphic(315, 115, FlxColor.BLACK);
+		modeBG = new FlxSprite(215, 85).makeGraphic(315, 115, MD3Theme.surfaceContainerHigh);
 		modeBG.visible = false;
-		modeBG.alpha = 0.4;
+		modeBG.alpha = 0.85;
 		add(modeBG);
 
-		notesBG = new FlxSprite(140, 190).makeGraphic(480, 125, FlxColor.BLACK);
+		notesBG = new FlxSprite(140, 190).makeGraphic(480, 125, MD3Theme.surfaceContainerHigh);
 		notesBG.visible = false;
-		notesBG.alpha = 0.4;
+		notesBG.alpha = 0.85;
 		add(notesBG);
 
 		modeNotes = new FlxTypedGroup<FlxSprite>();
@@ -82,24 +86,32 @@ class NotesSubState extends MusicBeatSubstate
 		myNotes = new FlxTypedGroup<StrumNote>();
 		add(myNotes);
 
-		var bg:FlxSprite = new FlxSprite(720).makeGraphic(FlxG.width - 720, FlxG.height, FlxColor.BLACK);
-		bg.alpha = 0.25;
-		add(bg);
-		var bg:FlxSprite = new FlxSprite(750, 160).makeGraphic(FlxG.width - 780, 540, FlxColor.BLACK);
-		bg.alpha = 0.25;
-		add(bg);
+		// 右侧取色面板: MD3 卡片两块
+		var panelBack:FlxSprite = new FlxSprite(720).makeGraphic(FlxG.width - 720, FlxG.height, MD3Theme.surfaceContainer);
+		panelBack.alpha = 0.6;
+		add(panelBack);
+		var panelCard:FlxSprite = new FlxSprite(750, 160);
+		panelCard.pixels = FrostPanel.skin(FlxG.width - 780, 540, 22);
+		panelCard.color = MD3Theme.surfaceContainerHigh;
+		add(panelCard);
 		
-		var text:Alphabet = new Alphabet(50, 86, 'CTRL', false);
-		text.alignment = CENTERED;
-		text.setScale(0.4);
-		add(text);
+		MD3Page.title(this, '音符颜色');
 
+		// 复制/粘贴: MD3 圆形按钮(与设置页返回钮同款)
+		copyHolder = new FlxSprite(760, 44);
+		copyHolder.pixels = FrostPanel.skin(64, 64, 32);
+		copyHolder.color = MD3Theme.surfaceContainerHigh;
+		add(copyHolder);
 		copyButton = new FlxSprite(760, 50).loadGraphic(Paths.image('noteColorMenu/copy'));
-		copyButton.alpha = 0.6;
+		copyButton.alpha = 0.9;
 		add(copyButton);
 
+		pasteHolder = new FlxSprite(1180, 44);
+		pasteHolder.pixels = FrostPanel.skin(64, 64, 32);
+		pasteHolder.color = MD3Theme.surfaceContainerHigh;
+		add(pasteHolder);
 		pasteButton = new FlxSprite(1180, 50).loadGraphic(Paths.image('noteColorMenu/paste'));
-		pasteButton.alpha = 0.6;
+		pasteButton.alpha = 0.9;
 		add(pasteButton);
 
 		colorGradient = FlxGradient.createGradientFlxSprite(60, 360, [FlxColor.WHITE, FlxColor.BLACK]);
@@ -146,14 +158,12 @@ class NotesSubState extends MusicBeatSubstate
 
 		var tipX = 20;
 		var tipY = 660;
-		var tip:FlxText = new FlxText(tipX, tipY, 0, "Press RELOAD to Reset the selected Note Part.", 16);
-		tip.setFormat(Paths.font("zhongwen.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		tip.borderSize = 2;
+		var tip:FlxText = new FlxText(tipX, tipY, 0, "按 RELOAD 重置所选音符颜色。", 16);
+		tip.setFormat(Paths.font("zhongwen.ttf"), 16, MD3Theme.onSurfaceVariant, LEFT);
 		add(tip);
 
 		tipTxt = new FlxText(tipX, tipY + 24, 0, '', 16);
-		tipTxt.setFormat(Paths.font("zhongwen.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		tipTxt.borderSize = 2;
+		tipTxt.setFormat(Paths.font("zhongwen.ttf"), 16, MD3Theme.onSurfaceVariant, LEFT);
 		add(tipTxt);
 		updateTip();
 
