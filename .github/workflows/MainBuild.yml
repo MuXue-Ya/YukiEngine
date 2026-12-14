@@ -126,14 +126,21 @@ jobs:
       - name: Compile
         run: haxelib run lime build android -release
 
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v7.0.1
-        with:
-          name: YukiEngine-Android
-          path: export/release/android/bin/app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          # 不再二次压缩: APK 已是 zip, 再 deflate 一次既慢又出过 "invalid distance code" 的坏产物
-          compression-level: 0
+      - name: Sign & verify APK
+        run: |
+          # 显式重签(v1+v2+v3)并校验: 之前出现过安装器报「软件包似乎无效/缺少开发者证书」,
+          # 这里用仓库里的 key.keystore 重新签一遍并跑 apksigner verify, 有问题直接让构建失败。
+          APK="export/release/android/bin/app/build/outputs/apk/release/YukiEngine-release.apk"
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            APKSIGNER=$(command -v apksigner || true)
+          fi
+          echo "APKSIGNER=$APKSIGNER"
+          "$APKSIGNER" sign --ks key.keystore --ks-key-alias psychport --ks-pass pass:psychport --key-pass pass:psychport --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "${APK}.signed" "$APK"
+          mv "${APK}.signed" "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          unzip -t "$APK" >/dev/null && echo "APK zip integrity OK"
+          ls -la "$APK"
 
       - name: Publish APK to ci-latest release
         env:
