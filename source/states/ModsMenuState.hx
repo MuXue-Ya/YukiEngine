@@ -6,7 +6,6 @@ import backend.Mods;
 import flixel.ui.FlxButton;
 import flixel.FlxBasic;
 import flixel.graphics.FlxGraphic;
-import flash.geom.Rectangle;
 import lime.utils.Assets;
 import haxe.Json;
 
@@ -16,6 +15,7 @@ import options.ModSettingsSubState;
 import ui.md3.MD3Page;
 import ui.md3.MD3Theme;
 import ui.md3.FrostPanel;
+import ui.md3.MD3Rounded;
 import flixel.addons.transition.FlxTransitionableState;
 
 class ModsMenuState extends MusicBeatState
@@ -28,6 +28,7 @@ class ModsMenuState extends MusicBeatState
 	var modsList:ModsList = null;
 
 	var bgList:FlxSprite;
+	var backBtnBg:FlxSprite;
 	var buttonReload:MenuButton;
 	//var buttonModFolder:MenuButton;
 	var buttonEnableAll:MenuButton;
@@ -80,9 +81,12 @@ class ModsMenuState extends MusicBeatState
 		bg.alpha = 0.16;
 		add(bg);
 		MD3Page.ambient(this);
+		MD3Page.title(this, '模组管理');
+		var backBtn = MD3Page.backButton(this);
+		backBtnBg = backBtn.bg;
 
-		bgList = new FlxSprite(40, 40);
-		bgList.pixels = FrostPanel.skin(340, 440, 20);
+		bgList = new FlxSprite(36, 96);
+		bgList.pixels = FrostPanel.skin(430, 440, 20);
 		bgList.color = MD3Theme.surfaceContainer;
 		bgList.alpha = FrostPanel.cardAlpha(1.0);
 
@@ -96,7 +100,7 @@ class ModsMenuState extends MusicBeatState
 			if(modsList.disabled.contains(mod))
 			{
 				modItem.icon.color = 0xFFFF6666;
-				modItem.text.color = FlxColor.GRAY;
+				modItem.text.color = MD3Theme.onSurfaceVariant;
 			}
 			modsGroup.add(modItem);
 		}
@@ -107,9 +111,9 @@ class ModsMenuState extends MusicBeatState
 		//
 		var buttonX = bgList.x;
 		var buttonWidth = Std.int(bgList.width);
-		var buttonHeight = 80;
+		var buttonHeight = 56;
 
-		buttonReload = new MenuButton(buttonX, bgList.y + bgList.height + 20, buttonWidth, buttonHeight, "RELOAD", reload);
+		buttonReload = new MenuButton(buttonX, bgList.y + bgList.height + 14, buttonWidth, buttonHeight, "重新加载", reload);
 		add(buttonReload);
 		
 		var myY = buttonReload.y + buttonReload.bg.height + 20;
@@ -124,7 +128,7 @@ class ModsMenuState extends MusicBeatState
 		});
 		add(buttonModFolder);*/
 
-		buttonEnableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, "ENABLE ALL", function() {
+		buttonEnableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, "全部启用", function() {
 			buttonEnableAll.ignoreCheck = false;
 			for (mod in modsGroup.members)
 			{
@@ -133,18 +137,16 @@ class ModsMenuState extends MusicBeatState
 					modsList.disabled.remove(mod.folder);
 					modsList.enabled.push(mod.folder);
 					mod.icon.color = FlxColor.WHITE;
-					mod.text.color = FlxColor.WHITE;
+					mod.text.color = MD3Theme.onSurface;
 				}
 			}
 			updateModDisplayData();
 			checkToggleButtons();
 			FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 		});
-		buttonEnableAll.bg.color = FlxColor.GREEN;
-		buttonEnableAll.focusChangeCallback = function(focus:Bool) if(!focus) buttonEnableAll.bg.color = FlxColor.GREEN;
 		add(buttonEnableAll);
 
-		buttonDisableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, "DISABLE ALL", function() {
+		buttonDisableAll = new MenuButton(buttonX, myY, buttonWidth, buttonHeight, "全部禁用", function() {
 			buttonDisableAll.ignoreCheck = false;
 			for (mod in modsGroup.members)
 			{
@@ -153,15 +155,13 @@ class ModsMenuState extends MusicBeatState
 					modsList.enabled.remove(mod.folder);
 					modsList.disabled.push(mod.folder);
 					mod.icon.color = 0xFFFF6666;
-					mod.text.color = FlxColor.GRAY;
+					mod.text.color = MD3Theme.onSurfaceVariant;
 				}
 			}
 			updateModDisplayData();
 			checkToggleButtons();
 			FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
 		});
-		buttonDisableAll.bg.color = 0xFFFF6666;
-		buttonDisableAll.focusChangeCallback = function(focus:Bool) if(!focus) buttonDisableAll.bg.color = 0xFFFF6666;
 		add(buttonDisableAll);
 		checkToggleButtons();
 
@@ -171,14 +171,13 @@ class ModsMenuState extends MusicBeatState
 			buttonEnableAll.visible = true;
 
 			var myX = bgList.x + bgList.width + 20;
-			noModsTxt = new FlxText(myX, 0, FlxG.width - myX - 20, "NO MODS INSTALLED\nPRESS BACK TO EXIT OR INSTALL A MOD", 48);
-			if(FlxG.random.bool(0.1)) noModsTxt.text += '\nBITCH.'; //meanie
-			noModsTxt.setFormat(Paths.font("zhongwen.ttf"), 32, MD3Theme.onSurface, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-			noModsTxt.borderSize = 2;
+			noModsTxt = new FlxText(myX, 0, FlxG.width - myX - 60, "未安装模组\n按返回键退出，或放入模组后重试", 32);
+			if(FlxG.random.bool(0.1)) noModsTxt.text += '\n笨蛋。'; //meanie
+			noModsTxt.setFormat(Paths.font("zhongwen.ttf"), 32, MD3Theme.onSurface, CENTER);
 			add(noModsTxt);
 			noModsTxt.screenCenter(Y);
 
-			var txt = new FlxText(bgList.x + 15, bgList.y + 15, bgList.width - 30, "No Mods found.", 16);
+			var txt = new FlxText(bgList.x + 15, bgList.y + 15, bgList.width - 30, "未找到模组", 16);
 			txt.setFormat(Paths.font("zhongwen.ttf"), 16, MD3Theme.onSurfaceVariant);
 			add(txt);
 
@@ -194,8 +193,8 @@ class ModsMenuState extends MusicBeatState
 		}
 		//
 
-		bgTitle = new FlxSprite(bgList.x + bgList.width + 20, 40);
-		bgTitle.pixels = FrostPanel.skin(840, 180, 20);
+		bgTitle = new FlxSprite(bgList.x + bgList.width + 20, 96);
+		bgTitle.pixels = FrostPanel.skin(750, 170, 20);
 		bgTitle.color = MD3Theme.surfaceContainer;
 		bgTitle.alpha = FrostPanel.cardAlpha(1.0);
 		add(bgTitle);
@@ -208,8 +207,8 @@ class ModsMenuState extends MusicBeatState
 		modName.scaleY = 0.8;
 		add(modName);
 
-		bgDescription = new FlxSprite(bgTitle.x, bgTitle.y + 200);
-		bgDescription.pixels = FrostPanel.skin(840, 450, 20);
+		bgDescription = new FlxSprite(bgTitle.x, bgTitle.y + 186);
+		bgDescription.pixels = FrostPanel.skin(750, 380, 20);
 		bgDescription.color = MD3Theme.surfaceContainer;
 		bgDescription.alpha = FrostPanel.cardAlpha(1.0);
 		add(bgDescription);
@@ -218,33 +217,33 @@ class ModsMenuState extends MusicBeatState
 		modDesc.setFormat(Paths.font("zhongwen.ttf"), 24, MD3Theme.onSurface, LEFT);
 		add(modDesc);
 
-		var myHeight = 100;
-		modRestartText = new FlxText(bgDescription.x + 15, bgDescription.y + bgDescription.height - myHeight - 25, bgDescription.width - 30, "* Moving or Toggling On/Off this Mod will restart the game.", 16);
-		modRestartText.setFormat(Paths.font("zhongwen.ttf"), 16, MD3Theme.onSurfaceVariant, RIGHT);
+		var myHeight = 64;
+		modRestartText = new FlxText(bgDescription.x + 15, bgDescription.y + bgDescription.height - myHeight - 24, bgDescription.width - 30, "* 移动位置或开关此模组后需要重启游戏。", 15);
+		modRestartText.setFormat(Paths.font("zhongwen.ttf"), 15, MD3Theme.onSurfaceVariant, RIGHT);
 		add(modRestartText);
 
 		bgButtons = new FlxSprite(bgDescription.x, bgDescription.y + bgDescription.height - myHeight);
-		bgButtons.pixels = FrostPanel.skin(840, myHeight, 20);
+		bgButtons.pixels = FrostPanel.skin(750, myHeight, 20);
 		bgButtons.color = MD3Theme.surfaceContainerHigh;
-		bgButtons.alpha = 0.55;
+		bgButtons.alpha = FrostPanel.cardAlpha(0.95);
 		add(bgButtons);
 
-		var buttonsX = bgButtons.x + 320;
-		var buttonsY = bgButtons.y + 10;
+		var buttonsX = bgButtons.x + bgButtons.width - 392 - 14;
+		var buttonsY = bgButtons.y + 4;
 
-		var button = new MenuButton(buttonsX, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() moveModToPosition(0), 54, 54); //Move to the top
+		var button = new MenuButton(buttonsX, buttonsY, 56, 56, Paths.image('modsMenuButtons'), function() moveModToPosition(0), 54, 54); //Move to the top
 		button.icon.animation.add('icon', [0]);
 		button.icon.animation.play('icon', true);
 		add(button);
 		buttons.push(button);
 
-		var button = new MenuButton(buttonsX + 100, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() moveModToPosition(curSelectedMod - 1), 54, 54); //Move up
+		var button = new MenuButton(buttonsX + 84, buttonsY, 56, 56, Paths.image('modsMenuButtons'), function() moveModToPosition(curSelectedMod - 1), 54, 54); //Move up
 		button.icon.animation.add('icon', [1]);
 		button.icon.animation.play('icon', true);
 		add(button);
 		buttons.push(button);
 
-		var button = new MenuButton(buttonsX + 200, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() moveModToPosition(curSelectedMod + 1), 54, 54); //Move down
+		var button = new MenuButton(buttonsX + 168, buttonsY, 56, 56, Paths.image('modsMenuButtons'), function() moveModToPosition(curSelectedMod + 1), 54, 54); //Move down
 		button.icon.animation.add('icon', [2]);
 		button.icon.animation.play('icon', true);
 		add(button);
@@ -256,7 +255,7 @@ class ModsMenuState extends MusicBeatState
 				button.enabled = false;
 		}
 
-		settingsButton = new MenuButton(buttonsX + 300, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() //Settings
+		settingsButton = new MenuButton(buttonsX + 252, buttonsY, 56, 56, Paths.image('modsMenuButtons'), function() //Settings
 		{
 			var curMod:ModItem = modsGroup.members[curSelectedMod];
 			if(curMod != null && curMod.settings != null && curMod.settings.length > 0)
@@ -273,7 +272,7 @@ class ModsMenuState extends MusicBeatState
 		if(modsGroup.members[curSelectedMod].settings == null || modsGroup.members[curSelectedMod].settings.length < 1)
 			settingsButton.enabled = false;
 
-		var button = new MenuButton(buttonsX + 400, buttonsY, 80, 80, Paths.image('modsMenuButtons'), function() //On/Off
+		var button = new MenuButton(buttonsX + 336, buttonsY, 56, 56, Paths.image('modsMenuButtons'), function() //On/Off
 		{
 			var curMod:ModItem = modsGroup.members[curSelectedMod];
 			var mod:String = curMod.folder;
@@ -288,7 +287,7 @@ class ModsMenuState extends MusicBeatState
 				modsList.enabled.push(mod);
 			}
 			curMod.icon.color = modsList.disabled.contains(mod) ? 0xFFFF6666 : FlxColor.WHITE;
-			curMod.text.color = modsList.disabled.contains(mod) ? FlxColor.GRAY : FlxColor.WHITE;
+			curMod.text.color = modsList.disabled.contains(mod) ? MD3Theme.onSurfaceVariant : MD3Theme.onSurface;
 
 			if(curMod.mustRestart) waitingToRestart = true;
 			updateModDisplayData();
@@ -299,17 +298,7 @@ class ModsMenuState extends MusicBeatState
 		button.icon.animation.play('icon', true);
 		add(button);
 		buttons.push(button);
-		button.focusChangeCallback = function(focus:Bool) {
-			if(!focus)
-				button.bg.color = modsList.enabled.contains(modsGroup.members[curSelectedMod].folder) ? FlxColor.GREEN : 0xFFFF6666;
-		};
 
-		if(modsList.all.length < 1)
-		{
-			for (btn in buttons) btn.enabled = false;
-			button.focusChangeCallback = null;
-		}
-		
 		add(bgList);
 		add(modsGroup);
 		_lastControllerMode = controls.controllerMode;
@@ -333,7 +322,7 @@ class ModsMenuState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{        
-		if(controls.BACK #if android || FlxG.android.justReleased.BACK #end && hoveringOnMods)
+		if((FlxG.mouse.justPressed && backBtnBg != null && FlxG.mouse.overlaps(backBtnBg)) || (controls.BACK #if android || FlxG.android.justReleased.BACK #end && hoveringOnMods))
 		{
 			if(colorTween != null) {
 				colorTween.cancel();
@@ -723,7 +712,7 @@ class ModsMenuState extends MusicBeatState
 
 		if(modName.scaleX != 0.8) modName.setScale(0.8);
 		modName.text = curMod.name;
-		var newScale = Math.min(620 / (modName.width / 0.8), 0.8);
+		var newScale = Math.min(540 / (modName.width / 0.8), 0.8);
 		modName.setScale(newScale, Math.min(newScale * 1.35, 0.8));
 		modName.y = modNameInitialY - (modName.height / 2);
 		modRestartText.visible = curMod.mustRestart;
@@ -869,8 +858,10 @@ class ModItem extends FlxSpriteGroup
 			}
 		}
 
-		selectBg = new FlxSprite().makeGraphic(1, 1, MD3Theme.primaryContainer);
-		selectBg.alpha = 0.85;
+		selectBg = new FlxSprite();
+		selectBg.pixels = MD3Rounded.createBitmap(420, 76, 14);
+		selectBg.color = MD3Theme.primaryContainer;
+		selectBg.alpha = 0.9;
 		selectBg.visible = false;
 		add(selectBg);
 
@@ -878,10 +869,9 @@ class ModItem extends FlxSpriteGroup
 		icon.antialiasing = ClientPrefs.data.antialiasing;
 		add(icon);
 
-		text = new FlxText(95, 38, 230, "", 16);
-		text.setFormat(Paths.font("zhongwen.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		text.borderSize = 2;
-		text.y -= Std.int(text.height / 2);
+		text = new FlxText(95, 0, 315, "", 16);
+		text.setFormat(Paths.font("zhongwen.ttf"), 16, MD3Theme.onSurface, LEFT);
+		text.y = 42 - text.height / 2;
 		add(text);
 
 		var isPixel = false;
@@ -923,7 +913,8 @@ class ModItem extends FlxSpriteGroup
 			icon.animation.add("icon", [for (i in 0...totalFrames) i], iconFps);
 			icon.animation.play("icon");
 		}
-		selectBg.scale.set(width + 5, height + 5);
+		// 行卡尺寸与列表行距(86px)匹配, 不再按组宽度拉伸
+		selectBg.setPosition(-5, -5);
 		selectBg.updateHitbox();
 	}
 }
@@ -931,8 +922,7 @@ class ModItem extends FlxSpriteGroup
 class MenuButton extends FlxSpriteGroup
 {
 	public var bg:FlxSprite;
-	public var textOn:Alphabet;
-	public var textOff:Alphabet;
+	public var label:FlxText;
 	public var icon:FlxSprite;
 	public var onClick:Void->Void = null;
 	public var enabled(default, set):Bool = true;
@@ -940,27 +930,16 @@ class MenuButton extends FlxSpriteGroup
 	{
 		super(x, y);
 		
-		bg = FlxSpriteUtil.drawRoundRect(new FlxSprite().makeGraphic(width, height, FlxColor.TRANSPARENT), 0, 0, width, height, 15, 15, FlxColor.WHITE);
+		bg = FlxSpriteUtil.drawRoundRect(new FlxSprite().makeGraphic(width, height, FlxColor.TRANSPARENT), 0, 0, width, height, 14, 14, FlxColor.WHITE);
 		bg.color = MD3Theme.surfaceContainerHigh;
 		add(bg);
 
 		if(text != null)
 		{
-			textOn = new Alphabet(0, 0, "", false);
-			textOn.setScale(0.6);
-			textOn.text = text;
-			textOn.alpha = 0.6;
-			textOn.visible = false;
-			centerOnBg(textOn);
-			textOn.y -= 30;
-			add(textOn);
-			
-			textOff = new Alphabet(0, 0, "", true);
-			textOff.setScale(0.52);
-			textOff.text = text;
-			textOff.alpha = 0.6;
-			centerOnBg(textOff);
-			add(textOff);
+			label = new FlxText(0, 0, width, text, 18);
+			label.setFormat(Paths.font("zhongwen.ttf"), 18, MD3Theme.onSurface, CENTER);
+			centerOnBg(label);
+			add(label);
 		}
 		else if(img != null)
 		{
@@ -1028,11 +1007,10 @@ class MenuButton extends FlxSpriteGroup
 		bg.alpha = focusVal ? 1.0 : 0.95;
 
 		var focusAlpha = focusVal ? 1 : 0.6;
-		if(textOn != null && textOff != null)
+		if(label != null)
 		{
-			textOn.alpha = textOff.alpha = focusAlpha;
-			textOn.visible = focusVal;
-			textOff.visible = !focusVal;
+			label.alpha = focusAlpha;
+			label.color = focusVal ? MD3Theme.onPrimaryContainer : MD3Theme.onSurface;
 		}
 		else if(icon != null)
 		{

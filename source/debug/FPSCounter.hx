@@ -3,18 +3,16 @@ package debug;
 import backend.PerfProbe;
 import backend.Paths;
 import flixel.FlxG;
+import openfl.display.Bitmap;
 import openfl.display.Sprite;
 import openfl.text.TextField;
 import openfl.text.TextFormat;
 import openfl.system.System;
 
 /**
-	引擎信息显示器: 纯文字四行, 无图表无卡片
-	格式(花括号是实时数据, 版本行取 engineVersion):
-	  帧数:{fps}FPS
-	  内存{mem}MB/{峰值}MB
-	  GC:{gc}MB
-	  版本:...
+	引擎信息显示器: MD3 半透明圆角卡 + 实时数据
+	行1 帧率(大字, 低于目标帧率变色) 行2 1%低/平均帧时间 行3 内存/峰值 行4 GC 行5 版本
+	采样全部来自既有环形时间窗, 统计逻辑抽在 FpsStats(纯函数, 有单测)。
 **/
 class FPSCounter extends Sprite
 {
@@ -22,6 +20,12 @@ class FPSCounter extends Sprite
 		The current frame rate, expressed using frames-per-second
 	**/
 	public var currentFPS(default, null):Int;
+
+	/** 窗口内最差 1% 帧的平均帧率(掉帧感知) */
+	public var currentLowFPS(default, null):Int;
+
+	/** 窗口内平均帧时间(ms) */
+	public var frameMsAvg(default, null):Float;
 
 	/**
 		The current memory usage (WARNING: this is NOT your total program memory usage, rather it shows the garbage collector memory)
@@ -43,21 +47,27 @@ class FPSCounter extends Sprite
 
 	// FPS 环形时间窗(替代 push+shift 的 O(n) 搬移); 容量必须大于最高刷新率, 否则高刷屏会顶满封顶显示
 	static inline var TIMES_CAP:Int = 512;
+	static inline var PAD:Int = 10;				// 卡片内边距
+	static inline var LINE_H:Float = 18;		// 普通行高
+	static inline var FPS_SIZE:Int = 17;		// 帧率行字号
+
 	var times:Array<Float>;
 	var timesHead:Int = 0;
 	var timesCount:Int = 0;
+	var deltasBuf:Array<Float>;					// 预分配复用, 统计时零分配
 
 	var lastGcMem:Float = 0;	// 上次采样的 GC 堆内存(用于检测回收事件)
 	var memPeak:Float = 0;		// 内存历史峰值(斜杠右边显示的就是它)
 	var textCooldown:Float = 0;	// 文字降频刷新计时(200ms 一刷)
 
-	var fpsText:TextField;	// 帧数
+	var fpsText:TextField;	// 帧率(大字)
+	var lowText:TextField;	// 1%低 / 平均帧时间
 	var memText:TextField;	// 内存
 	var gcText:TextField;	// GC 堆占用
 	var verText:TextField;	// 版本
 	var baseColor:Int;
 
-	public function new(x:Float = 10, y:Float = 10, color:Int = 0x000000)
+	public function new(x:Float = 10, y:Float = 10, color:Int = 0xFFFFFF)
 	{
 		super();
 
@@ -66,30 +76,62 @@ class FPSCounter extends Sprite
 		baseColor = color;
 
 		currentFPS = 0;
+		currentLowFPS = 0;
+		frameMsAvg = 0;
 		mouseEnabled = false;
 		mouseChildren = false;
 		times = [];
+		deltasBuf = [for (i in 0...TIMES_CAP) 0.0];
 
 		var fmt:TextFormat = new TextFormat(Paths.font('zhongwen.ttf'), 12, color);
-		var lineH:Float = 18;
+		var bigFmt:TextFormat = new TextFormat(Paths.font('zhongwen.ttf'), FPS_SIZE, color, true);
 
-		fpsText = mkText(fmt, '帧数:0FPS', 0);
-		memText = mkText(fmt, '内存0MB/0MB', lineH);
-		gcText = mkText(fmt, 'GC:0MB', lineH * 2);
-		verText = mkText(fmt, engineVersion, lineH * 3);
+		fpsText = mkText(bigFmt, '0 FPS', PAD, PAD - 3);
+		lowText = mkText(fmt, '', PAD, PAD + 24);
+		memText = mkText(fmt, '', PAD, PAD + 24 + LINE_H);
+		gcText = mkText(fmt, '', PAD, PAD + 24 + LINE_H * 2);
+		verText = mkText(fmt, engineVersion, PAD, PAD + 24 + LINE_H * 3);
+
+		// 先填一次真实文本, 再按文本宽度做底卡(否则初始空串会把卡片做窄)
+		lastGcMem = getGcCurrent();
+		updateTexts();
+
+		// 底卡尺寸按初始文本宽度取最大值(数字位数变化不大, 留 36px 余量)
+		var w:Int = Std.int(Math.max(Math.max(fpsText.width, lowText.width),
+			Math.max(Math.max(memText.width, gcText.width), verText.width))) + PAD * 2 + 36;
+		if (w < 200) w = 200;
+		var h:Int = Std.int(PAD + 24 + LINE_H * 3 + 16 + PAD * 0.6);
+		var card:Bitmap = new Bitmap(makeCard(w, h));
+		addChild(card);
 		addChild(fpsText);
+		addChild(lowText);
 		addChild(memText);
 		addChild(gcText);
 		addChild(verText);
-
-		lastGcMem = getGcCurrent();
 
 		#if mobile
 		setScale();
 		#end
 	}
 
-	function mkText(fmt:TextFormat, text:String, y:Float):TextField
+	/** MD3 风格底卡: 深色半透明圆角 + 1px 高光描边(绘制一次, 零每帧开销) */
+	function makeCard(w:Int, h:Int):openfl.display.BitmapData
+	{
+		if (w < 8) w = 8;
+		if (h < 8) h = 8;
+		var bd = new openfl.display.BitmapData(w, h, true, 0x00000000);
+		var shape = new openfl.display.Shape();
+		shape.graphics.beginFill(0x0F0E13, 0.58);	// MD3 surface 系深色, 半透明
+		shape.graphics.drawRoundRect(0, 0, w, h, 22, 22);
+		shape.graphics.endFill();
+		shape.graphics.lineStyle(1, 0xFFFFFF, 0.14);
+		shape.graphics.drawRoundRect(0.5, 0.5, w - 1, h - 1, 21, 21);
+		shape.graphics.endFill();
+		bd.draw(shape, null, null, null, null, true);
+		return bd;
+	}
+
+	function mkText(fmt:TextFormat, text:String, x:Float, y:Float):TextField
 	{
 		var t:TextField = new TextField();
 		t.selectable = false;
@@ -98,6 +140,7 @@ class FPSCounter extends Sprite
 		t.autoSize = LEFT;
 		t.multiline = false;
 		t.text = text;
+		t.x = x;
 		t.y = y;
 		return t;
 	}
@@ -142,16 +185,43 @@ class FPSCounter extends Sprite
 	}
 
 	dynamic function updateTexts():Void {
-		fpsText.text = '帧数:${currentFPS}FPS';
-		fpsText.textColor = (currentFPS < FlxG.drawFramerate * 0.5) ? 0xFFFF6B6B : baseColor;
+		// 环形窗口内相邻时间戳即帧间隔; 统计抽到 FpsStats(可单测)
+		if (timesCount > 8)
+		{
+			var n:Int = timesCount - 1;
+			for (i in 0...n)
+			{
+				var d:Float = times[(timesHead + i + 1) % TIMES_CAP] - times[(timesHead + i) % TIMES_CAP];
+				// 挂起恢复/断点等异常间隔封顶 1s, 不让 1%low 被一个间隔拖垮
+				if (d < 0 || d > 1000) d = 1000;
+				deltasBuf[i] = d;
+			}
+			currentLowFPS = FpsStats.lowFps(deltasBuf, n);
+			frameMsAvg = FpsStats.avgMs(deltasBuf, n);
+		}
+		else
+		{
+			currentLowFPS = currentFPS;
+			frameMsAvg = currentFPS > 0 ? 1000 / currentFPS : 0;
+		}
+
+		fpsText.text = currentFPS + ' FPS';
+		var target:Int = FlxG.drawFramerate > 0 ? FlxG.drawFramerate : 60;
+		fpsText.textColor = (currentFPS < target * 0.5) ? 0xFFFF6B6B	// 红: 掉帧一半
+			: (currentFPS < target * 0.9) ? 0xFFFFD54F					// 琥珀: 未达目标九成
+			: baseColor;
+
+		lowText.text = '1%低 ' + currentLowFPS + ' · 帧 ' + FpsStats.round1(frameMsAvg) + 'ms';
+		lowText.textColor = currentLowFPS < target * 0.5 ? 0xFFFF6B6B : baseColor;
 
 		var memBytes:Float = memoryMegas;
 		if (memBytes > memPeak)
 			memPeak = memBytes;	// 记录历史峰值, 显示在斜杠右边
-		memText.text = '内存' + fmtCap(memBytes) + '/' + fmtCap(memPeak);
+		memText.text = '内存 ' + fmtCap(memBytes) + ' / 峰值 ' + fmtCap(memPeak);
 		memText.textColor = baseColor;	// 纯显示, 不做变色
 
-		gcText.text = 'GC:' + fmtCap(getGcCurrent());
+		gcText.text = 'GC ' + fmtCap(getGcCurrent());
+		gcText.textColor = baseColor;
 
 		// GC 回收检测: 堆内存显著下降(>=2MB)视为一次回收, 事件走探针(默认关闭)
 		var curMem:Float = getGcCurrent();
