@@ -604,13 +604,20 @@ class EditorPlayState extends MusicBeatSubstate
 		comboSpr.updateHitbox();
 
 		var seperatedScore:Array<Int> = [];
-
-		if(combo >= 1000) {
-			seperatedScore.push(Math.floor(combo / 1000) % 10);
+		var comboDigits:Int = 3;
+		var comboProbe:Int = combo;
+		while (comboProbe >= 1000)
+		{
+			comboDigits++;
+			comboProbe = Std.int(comboProbe / 10);
 		}
-		seperatedScore.push(Math.floor(combo / 100) % 10);
-		seperatedScore.push(Math.floor(combo / 10) % 10);
-		seperatedScore.push(combo % 10);
+		var divider:Int = 1;
+		for (k in 0...(comboDigits - 1)) divider *= 10;
+		for (k in 0...comboDigits)
+		{
+			seperatedScore.push(Math.floor(combo / divider) % 10);
+			if (divider > 1) divider = Std.int(divider / 10);
+		}
 
 		var daLoop:Int = 0;
 		var xThing:Float = 0;
@@ -861,7 +868,6 @@ class EditorPlayState extends MusicBeatSubstate
 		if (!note.isSustainNote)
 		{
 			combo++;
-			if(combo > 9999) combo = 9999;
 			popUpScore(note);
 		}
 

@@ -179,6 +179,18 @@ class PlayState extends MusicBeatState
 	public static inline var CHART_OVERDUE_MS:Float = 2000;	// 落后超过 2 秒的数据行直接跳过(不物化/不入组)
 	public static inline var NOTE_SPAWN_BUDGET:Int = 128;	// 每帧最多从 unspawnNotes 搬进 notes 的音符数(Seiun spawn budget)
 	public var noteLimit:Int = 2000;	// 同时存活的音符上限(Seiun noteLimit; 0=不限)
+	public static inline var SUSTAIN_MAX_PIECES:Int = 512;	// 单个长按节最多展开的 sustain 小段数(超过截断, 防单行长按一帧建几千个 Note)
+	public static inline var BOTPLAY_HIT_BUDGET:Int = 96;	// Botplay/对手侧每帧最多结算的命中数, 防一堆音符同时到期一帧打几千次 goodNoteHit
+	public static inline var MAX_SPLASH_ALIVE:Int = 256;
+	public static inline var SPLASH_FRAME_BUDGET:Int = 16;
+	var splashBudget:Int = SPLASH_FRAME_BUDGET;
+
+	// 长按(sustain)链分帧生成状态: 一次 makeChartNote 只建主音符, 小段按 CHART_REFILL_CAP 分多帧展开
+	var pendingHoldNote:Note = null;
+	var pendingHoldTime:Float = 0;
+	var pendingHoldData:Int = 0;
+	var pendingHoldTotal:Int = 0;
+	var pendingHoldNext:Int = 0;
 
 	public var eventNotes:Array<EventNote> = [];
 	public var evtIdx:Int = 0;			// 下一个待触发的事件行(索引推进, 替代 shift O(n))
@@ -1768,50 +1780,18 @@ class PlayState extends MusicBeatState
 
 		unspawnNotes.push(swagNote);
 
+		// 长按链改为分帧生成: 一行超长 hold 原本会在这里同步建 floorSus+1 个 Note, 一次建几千个直接卡死
 		final susLength:Float = swagNote.sustainLength / chartStepCrochet;
 		final floorSus:Int = Math.floor(susLength);
 
 		if(floorSus > 0) {
-			for (susNote in 0...floorSus + 1)
-			{
-				oldNote = unspawnNotes[unspawnNotes.length - 1];
-
-				var sustainNote:Note = Note.obtain(daStrumTime + (chartStepCrochet * susNote), daNoteData, oldNote, true);
-				sustainNote.mustPress = gottaHitNote;
-				sustainNote.gfNote = chartGf[idx];
-				sustainNote.noteType = swagNote.noteType;
-				sustainNote.scrollFactor.set();
-				sustainNote.parent = swagNote;
-				unspawnNotes.push(sustainNote);
-				swagNote.tail.push(sustainNote);
-
-				sustainNote.correctionOffset = swagNote.height / 2;
-				if(!PlayState.isPixelStage)
-				{
-					if(oldNote.isSustainNote)
-					{
-						oldNote.scale.y *= Note.SUSTAIN_SIZE / oldNote.frameHeight;
-						oldNote.scale.y /= playbackRate;
-						oldNote.updateHitbox();
-					}
-
-					if(ClientPrefs.data.downScroll)
-						sustainNote.correctionOffset = 0;
-				}
-				else if(oldNote.isSustainNote)
-				{
-					oldNote.scale.y /= playbackRate;
-					oldNote.updateHitbox();
-				}
-
-				if (sustainNote.mustPress) sustainNote.x += FlxG.width / 2; // general offset
-				else if(ClientPrefs.data.middleScroll)
-				{
-					sustainNote.x += 310;
-					if(daNoteData > 1) //Up and Right
-						sustainNote.x += FlxG.width / 2 + 25;
-				}
-			}
+			var totalPieces:Int = floorSus + 1;
+			if (totalPieces > SUSTAIN_MAX_PIECES) totalPieces = SUSTAIN_MAX_PIECES;	// 极端长按保护: 超过部分截断
+			pendingHoldNote = swagNote;
+			pendingHoldTime = daStrumTime;
+			pendingHoldData = daNoteData;
+			pendingHoldTotal = totalPieces - 1;
+			pendingHoldNext = 0;
 		}
 
 		if (swagNote.mustPress)
@@ -1825,6 +1805,53 @@ class PlayState extends MusicBeatState
 			{
 				swagNote.x += FlxG.width / 2 + 25;
 			}
+		}
+	}
+
+	// 长按 sustain 链的一小段(由 generation block 每帧限量子调用)
+	function makeChartSustain(susNote:Int):Void
+	{
+		var swagNote:Note = pendingHoldNote;
+		if (swagNote == null) return;
+
+		// oldNote 必须是本长按链的上一段(第一段是主音符): 不能取 unspawnNotes 最后一个,
+		// 因为队列每帧排序后最后一个可能是别的行/更晚的长按尾, 会接错 prevNote 链。
+		var oldNote:Note = (swagNote.tail.length > 0) ? swagNote.tail[swagNote.tail.length - 1] : swagNote;
+
+		var sustainNote:Note = Note.obtain(pendingHoldTime + (chartStepCrochet * susNote), pendingHoldData, oldNote, true);
+		sustainNote.mustPress = swagNote.mustPress;
+		sustainNote.gfNote = swagNote.gfNote;
+		sustainNote.noteType = swagNote.noteType;
+		sustainNote.scrollFactor.set();
+		sustainNote.parent = swagNote;
+		unspawnNotes.push(sustainNote);
+		swagNote.tail.push(sustainNote);
+
+		sustainNote.correctionOffset = swagNote.height / 2;
+		if(!PlayState.isPixelStage)
+		{
+			if(oldNote.isSustainNote)
+			{
+				oldNote.scale.y *= Note.SUSTAIN_SIZE / oldNote.frameHeight;
+				oldNote.scale.y /= playbackRate;
+				oldNote.updateHitbox();
+			}
+
+			if(ClientPrefs.data.downScroll)
+				sustainNote.correctionOffset = 0;
+		}
+		else if(oldNote.isSustainNote)
+		{
+			oldNote.scale.y /= playbackRate;
+			oldNote.updateHitbox();
+		}
+
+		if (sustainNote.mustPress) sustainNote.x += FlxG.width / 2; // general offset
+		else if(ClientPrefs.data.middleScroll)
+		{
+			sustainNote.x += 310;
+			if(pendingHoldData > 1) //Up and Right
+				sustainNote.x += FlxG.width / 2 + 25;
 		}
 	}
 
@@ -2079,6 +2106,7 @@ class PlayState extends MusicBeatState
 		#end
 
 		super.update(elapsed);
+		splashBudget = SPLASH_FRAME_BUDGET;	// 每帧 splash 配额(Seiun SPLASH_FRAME_BUDGET)
 
 
 		// 评分弹出超时: 停手后淡出(连打时原地刷新; 暂停时 songPosition 冻结→弹出同步冻结)
@@ -2248,7 +2276,8 @@ class PlayState extends MusicBeatState
 		doDeathCheck();
 
 		// ===== 谱面窗口化(移植 Seiun 思路): 可见视野内才物化 + 超期行直接跳过 + 实例化/入组/存活上限 =====
-		if (generatedMusic && chartIdx < chartTimes.length)
+		// 长按链也受这里的每帧物化预算约束: 一行超长 hold 不会再一次性建几千个 Note
+		if (generatedMusic && (chartIdx < chartTimes.length || pendingHoldNote != null))
 		{
 			var __pxPerMs:Float = 0.45 * songSpeed * playbackRate;
 			if (__pxPerMs < 0.0001) __pxPerMs = 0.0001;
@@ -2259,29 +2288,48 @@ class PlayState extends MusicBeatState
 			if (__preTime > __visMs + 1000) __preTime = __visMs + 1000;
 			var __filled:Int = 0;
 			var __skipped:Int = 0;
-			while (chartIdx < chartTimes.length)
+
+			// 先续建上一行未完成的长按 sustain 链(每帧最多 CHART_REFILL_CAP 段)
+			if (pendingHoldNote != null)
 			{
-				var __t:Float = chartTimes[chartIdx];
-				if (__t < Conductor.songPosition - CHART_OVERDUE_MS)
+				while (pendingHoldNext <= pendingHoldTotal && __filled < CHART_REFILL_CAP)
 				{
-					// 生成器落后/极端谱面: 这行已经不可能正常打, 数据层直接跳过(不 new Note, 不排序, 不入组)
-					chartIdx++;
-					__skipped++;
-					if (__skipped >= 4096) break;	// 每帧跳过上限, 防一次性扫 40 万行
-					continue;
+					makeChartSustain(pendingHoldNext);
+					pendingHoldNext++;
+					__filled++;
 				}
-				if (__t - Conductor.songPosition >= __preTime) break;
-				makeChartNote(chartIdx);
-				chartIdx++;
-				__filled++;
-				if (__filled >= CHART_REFILL_CAP) break;
+				if (pendingHoldNext > pendingHoldTotal)
+					pendingHoldNote = null;
+			}
+
+			// 长按链没建完时先不生成后续谱面行, 保持 prevNote/tail 链顺序, 也避免超大 hold 把队列撑爆
+			if (pendingHoldNote == null)
+			{
+				while (chartIdx < chartTimes.length)
+				{
+					var __t:Float = chartTimes[chartIdx];
+					if (__t < Conductor.songPosition - CHART_OVERDUE_MS)
+					{
+						// 生成器落后/极端谱面: 这行已经不可能正常打, 数据层直接跳过(不 new Note, 不排序, 不入组)
+						chartIdx++;
+						__skipped++;
+						if (__skipped >= 4096) break;	// 每帧跳过上限, 防一次性扫 40 万行
+						continue;
+					}
+					if (__t - Conductor.songPosition >= __preTime) break;
+					makeChartNote(chartIdx);
+					chartIdx++;
+					__filled++;
+					if (pendingHoldNote != null || __filled >= CHART_REFILL_CAP) break;
+				}
 			}
 			// 批量生成后按时间排序: sustain 链 piece 会跨越后续行的本体时间
 			if (__filled > 0) unspawnNotes.sort(sortByTime);
 		}
 
 		// unspawnNotes 里超期的行(被上限挡住没来得及物化的)整批丢弃, 不让队列/排序无限膨胀
-		if (unspawnNotes.length > 0)
+		// 长按链还在生成时不能丢, 否则 pendingHoldNote 指向的父 Note 会被回收复用
+		if (unspawnNotes.length > 0 && pendingHoldNote == null)
 		{
 			var __drop:Int = 0;
 			while (__drop < unspawnNotes.length && unspawnNotes[__drop].strumTime < Conductor.songPosition - CHART_OVERDUE_MS)
@@ -2293,7 +2341,7 @@ class PlayState extends MusicBeatState
 			}
 		}
 
-		if (unspawnNotes[0] != null)
+		if (unspawnNotes[0] != null && pendingHoldNote == null)
 		{
 			var __time:Float = spawnTime * playbackRate;
 			if(songSpeed < 1) __time /= songSpeed;
@@ -2354,6 +2402,8 @@ class PlayState extends MusicBeatState
 					if(startedCountdown)
 					{
 						var fakeCrochet:Float = (60 / SONG.bpm) * 1000;
+						var __botHits:Int = 0;
+						var __oppHits:Int = 0;
 						for (i in 0...noteMembers.length)
 						{
 							var daNote:Note = noteMembers[i];
@@ -2386,10 +2436,23 @@ class PlayState extends MusicBeatState
 							if(daNote.mustPress)
 							{
 								if(cpuControlled && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
-									goodNoteHit(daNote);
+								{
+									// Botplay 每帧命中预算: 一堆音符同时到期时下一帧继续, 不会一帧打几千次 goodNoteHit
+									if (__botHits < BOTPLAY_HIT_BUDGET)
+									{
+										__botHits++;
+										goodNoteHit(daNote);
+									}
+								}
 							}
 							else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
-								opponentNoteHit(daNote);
+							{
+								if (__oppHits < BOTPLAY_HIT_BUDGET)
+								{
+									__oppHits++;
+									opponentNoteHit(daNote);
+								}
+							}
 
 							if(daNote.isSustainNote && strum.sustainReduce) daNote.clipToStrumNote(strum);
 
@@ -3272,7 +3335,7 @@ class PlayState extends MusicBeatState
 		popupCombo = new FlxSprite();
 		popupCombo.visible = false;
 		comboGroup.add(popupCombo);
-		for (i in 0...4)
+		for (i in 0...10)	// 连击上限解开后最多 10 位(Int 上限), 数字精灵整首复用
 		{
 			var d:FlxSprite = new FlxSprite();
 			d.visible = false;
@@ -3405,16 +3468,26 @@ class PlayState extends MusicBeatState
 		popupCombo.scale.set(popupComboScaleX, popupComboScaleY);
 		popupCombo.y = popupComboBaseY - offY;
 
-		// ---- 连击数字: 3 位(<1000) / 4 位(>=1000), 固定 4 个精灵复用 ----
+		// ---- 连击数字: 前 3 位补零, 1000 以上自动加位; 解掉 9999 上限后支持 5 位以上 ----
+		var comboDigits:Int = 3;
+		var comboProbe:Int = combo;
+		while (comboProbe >= 1000)
+		{
+			comboDigits++;
+			comboProbe = Std.int(comboProbe / 10);
+		}
 		var seperatedScore:Array<Int> = [];
-		if(combo >= 1000) seperatedScore.push(Math.floor(combo / 1000) % 10);
-		seperatedScore.push(Math.floor(combo / 100) % 10);
-		seperatedScore.push(Math.floor(combo / 10) % 10);
-		seperatedScore.push(combo % 10);
+		var divider:Int = 1;
+		for (k in 0...(comboDigits - 1)) divider *= 10;
+		for (k in 0...comboDigits)
+		{
+			seperatedScore.push(Math.floor(combo / divider) % 10);
+			if (divider > 1) divider = Std.int(divider / 10);
+		}
 
 		var xThing:Float = 0;
 		var numCount:Int = seperatedScore.length;
-		for (i in 0...4)
+		for (i in 0...popupDigits.length)
 		{
 			var dSpr:FlxSprite = popupDigits[i];
 			if (i >= numCount)
@@ -4009,7 +4082,8 @@ class PlayState extends MusicBeatState
 
 		note.wasGoodHit = true;
 
-		if (ClientPrefs.data.hitsoundVolume > 0 && !note.hitsoundDisabled)
+		// Botplay 大谱面时不逐个播放 hitsound(与原版限制一致), 否则一帧几十上百次 FlxG.sound.play 直接卡
+		if (!cpuControlled && ClientPrefs.data.hitsoundVolume > 0 && !note.hitsoundDisabled)
 			FlxG.sound.play(Paths.sound(note.hitsound), ClientPrefs.data.hitsoundVolume);
 
 		if(note.hitCausesMiss) {
@@ -4077,7 +4151,6 @@ class PlayState extends MusicBeatState
 		if (!note.isSustainNote)
 		{
 			combo++;
-			if(combo > 9999) combo = 9999;
 			popUpScore(note);
 		}
 		var gainHealth:Bool = true; // prevent health gain, *if* sustains are treated as a singular note
@@ -4119,6 +4192,9 @@ class PlayState extends MusicBeatState
 	}
 
 	public function spawnNoteSplash(x:Float, y:Float, data:Int, ?note:Note = null) {
+		// Seiun 式 splash 预算: 每帧最多 16 个、同时存活最多 256 个, 防密集命中刷爆 HUD
+		if (splashBudget <= 0 || grpNoteSplashes.countLiving() >= MAX_SPLASH_ALIVE) return;
+		splashBudget--;
 		var splash:NoteSplash = grpNoteSplashes.recycle(NoteSplash);
 		splash.setupNoteSplash(x, y, data, note);
 		grpNoteSplashes.add(splash);
