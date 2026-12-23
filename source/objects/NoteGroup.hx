@@ -1,7 +1,7 @@
 package objects;
 
 import flixel.FlxCamera;
-import flixel.group.FlxTypedGroup;
+import flixel.group.FlxGroup.FlxTypedGroup;
 
 /**
  * 按轨道分桶绘制的 Note 组(移植自 SeiunEngine NoteGroup):
