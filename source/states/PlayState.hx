@@ -175,7 +175,10 @@ class PlayState extends MusicBeatState
 	public var chartIdx:Int = 0;			// 下一个待实例化的行
 	public var chartStepCrochet:Float = 0;	// 构建期快照: sustain 间距不随中途 BPM/rate 变化(对齐原版全量生成)
 	public static inline var CHART_SPAWN_WINDOW:Float = 8000;	// 预生成窗口(ms), 覆盖 playbackRate/multSpeed 最坏情况
-	public static inline var CHART_REFILL_CAP:Int = 24;	// 每帧最多实例化的谱面行数: 掉帧后把补帧尖峰摊平(upd尖峰→更深掉帧的恶性循环), 溢出顺延后续帧; 24行/帧@60fps=1440行/s 远超任何谱面密度
+	public static inline var CHART_REFILL_CAP:Int = 48;	// 每帧最多实例化的谱面行数(移植 Seiun 物化预算思路; 极端谱面由超期跳过保底)
+	public static inline var CHART_OVERDUE_MS:Float = 2000;	// 落后超过 2 秒的数据行直接跳过(不物化/不入组)
+	public static inline var NOTE_SPAWN_BUDGET:Int = 128;	// 每帧最多从 unspawnNotes 搬进 notes 的音符数(Seiun spawn budget)
+	public var noteLimit:Int = 2000;	// 同时存活的音符上限(Seiun noteLimit; 0=不限)
 
 	public var eventNotes:Array<EventNote> = [];
 	public var evtIdx:Int = 0;			// 下一个待触发的事件行(索引推进, 替代 shift O(n))
@@ -1671,7 +1674,7 @@ class PlayState extends MusicBeatState
 		FlxG.sound.list.add(inst);
 		backend.PerfProbe.loadMark('inst/voices 解码完');
 
-		notes = new FlxTypedGroup<Note>();
+		notes = new NoteGroup();	// 按轨道分桶绘制, 同轨连续可复用 Flixel 批次
 		noteGroup.add(notes);
 		Note.resetCounters();	// C1 诊断: 每歌归零, 结束时的[池]日志只统计本歌
 
@@ -2244,43 +2247,82 @@ class PlayState extends MusicBeatState
 		}
 		doDeathCheck();
 
-		// ===== 窗口化: 把接近的数据行实例化进 unspawnNotes(保持队列短小) =====
+		// ===== 谱面窗口化(移植 Seiun 思路): 可见视野内才物化 + 超期行直接跳过 + 实例化/入组/存活上限 =====
 		if (generatedMusic && chartIdx < chartTimes.length)
 		{
-			var preTime:Float = spawnTime * playbackRate + CHART_SPAWN_WINDOW;
-			if (songSpeed < 1) preTime /= songSpeed;
-			var filled:Int = 0;
-			while (chartIdx < chartTimes.length && chartTimes[chartIdx] - Conductor.songPosition < preTime)
+			var __pxPerMs:Float = 0.45 * songSpeed * playbackRate;
+			if (__pxPerMs < 0.0001) __pxPerMs = 0.0001;
+			var __visMs:Float = (FlxG.height + 500) / __pxPerMs;
+			if (__visMs < 500) __visMs = 500;
+			var __preTime:Float = spawnTime * playbackRate + CHART_SPAWN_WINDOW;
+			if (songSpeed < 1) __preTime /= songSpeed;
+			if (__preTime > __visMs + 1000) __preTime = __visMs + 1000;
+			var __filled:Int = 0;
+			var __skipped:Int = 0;
+			while (chartIdx < chartTimes.length)
 			{
+				var __t:Float = chartTimes[chartIdx];
+				if (__t < Conductor.songPosition - CHART_OVERDUE_MS)
+				{
+					// 生成器落后/极端谱面: 这行已经不可能正常打, 数据层直接跳过(不 new Note, 不排序, 不入组)
+					chartIdx++;
+					__skipped++;
+					if (__skipped >= 4096) break;	// 每帧跳过上限, 防一次性扫 40 万行
+					continue;
+				}
+				if (__t - Conductor.songPosition >= __preTime) break;
 				makeChartNote(chartIdx);
 				chartIdx++;
-				filled++;
-				if (filled >= CHART_REFILL_CAP) break;	// 每帧行数上限: 防掉帧后补帧风暴(掉帧→一次性实例化更多行→更卡), 溢出顺延到后续帧
+				__filled++;
+				if (__filled >= CHART_REFILL_CAP) break;
 			}
-			// 批量生成后按时间排序: sustain 链 piece 的 strumTime 会跨越后续行的本体时间,
-			// 不排序则 spawn 队列头被"未来"的 piece 卡住, 后续行延迟出现(长箭头之间出现断缝)
-			// 对齐原版: 全量生成后也有 unspawnNotes.sort(sortByTime)
-			// B1: 只在本帧真的新增了行时才排序 —— 队列顺序只在增删时变化, 没新增时每帧全排是纯浪费
-			if (filled > 0) unspawnNotes.sort(sortByTime);
+			// 批量生成后按时间排序: sustain 链 piece 会跨越后续行的本体时间
+			if (__filled > 0) unspawnNotes.sort(sortByTime);
+		}
+
+		// unspawnNotes 里超期的行(被上限挡住没来得及物化的)整批丢弃, 不让队列/排序无限膨胀
+		if (unspawnNotes.length > 0)
+		{
+			var __drop:Int = 0;
+			while (__drop < unspawnNotes.length && unspawnNotes[__drop].strumTime < Conductor.songPosition - CHART_OVERDUE_MS)
+				__drop++;
+			if (__drop > 0)
+			{
+				for (__di in 0...__drop) unspawnNotes[__di].recycle();
+				unspawnNotes.splice(0, __drop);
+			}
 		}
 
 		if (unspawnNotes[0] != null)
 		{
-			var time:Float = spawnTime * playbackRate;
-			if(songSpeed < 1) time /= songSpeed;
-			if(unspawnNotes[0].multSpeed < 1) time /= unspawnNotes[0].multSpeed;
+			var __time:Float = spawnTime * playbackRate;
+			if(songSpeed < 1) __time /= songSpeed;
+			if(unspawnNotes[0].multSpeed < 1) __time /= unspawnNotes[0].multSpeed;
+			// 可见视野: 屏幕上画不出来的音符不必提前物化(Seiun visible horizon)
+			var __horizon:Float = (FlxG.height + 500) / (0.45 * songSpeed * playbackRate);
+			if (__horizon < 400) __horizon = 400;
+			if (__time > __horizon) __time = __horizon;
 
-			while (unspawnNotes.length > 0 && unspawnNotes[0].strumTime - Conductor.songPosition < time)
+			var __spawned:Int = 0;
+			while (unspawnNotes.length > 0
+				&& unspawnNotes[0].strumTime - Conductor.songPosition < __time
+				&& __spawned < NOTE_SPAWN_BUDGET
+				&& notes.length < noteLimit)
 			{
 				var dunceNote:Note = unspawnNotes[0];
-				notes.insert(0, dunceNote);
+				notes.add(dunceNote);	// 追加到组尾(不再 insert(0) 搬移数组); 存活上限后组本身也很小
 				dunceNote.spawned = true;
+				var __noteIdx:Int = notes.length - 1;
 
-				callOnLuas('onSpawnNote', [notes.members.indexOf(dunceNote), dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
+				#if LUA_ALLOWED
+				if (luaArray.length > 0)
+				#end
+				callOnLuas('onSpawnNote', [__noteIdx, dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
 				callOnHScript('onSpawnNote', [dunceNote]);
 
-				var index:Int = (unspawnNotes[0] == dunceNote) ? 0 : unspawnNotes.indexOf(dunceNote);
-				unspawnNotes.splice(index, 1);
+				var __index:Int = (unspawnNotes[0] == dunceNote) ? 0 : unspawnNotes.indexOf(dunceNote);
+				unspawnNotes.splice(__index, 1);
+				__spawned++;
 			}
 		}
 
@@ -2316,6 +2358,20 @@ class PlayState extends MusicBeatState
 						{
 							var daNote:Note = noteMembers[i];
 							if(daNote == null || !daNote.alive) continue;
+
+							// Seiun 式精确屏外剔除: 距离超出可见像素带的音符, 本帧跳过三角函数/裁剪/判定准备/绘制;
+							// 但已经过了 noteKillOffset 的音符必须继续走下面的 miss/kill 路径。
+							if (daNote.copyX && daNote.copyY && !daNote.inEditor)
+							{
+								var __dt:Float = Conductor.songPosition - daNote.strumTime;
+								var __dist:Float = __dt * 0.45 * songSpeed * daNote.multSpeed;
+								if (__dist < 0) __dist = -__dist;
+								if (__dist > FlxG.height + 500 && __dt < noteKillOffset)
+								{
+									daNote.visible = false;
+									continue;
+								}
+							}
 
 							var strumGroup:FlxTypedGroup<StrumNote> = playerStrums;
 							if(!daNote.mustPress) strumGroup = opponentStrums;

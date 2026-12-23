@@ -2725,9 +2725,15 @@ class ChartingState extends MusicBeatState
 		}
 
 		// CURRENT SECTION
+		// 极端谱面保护: 单节音符过多时只渲染前 1500 个, 避免一次 new 几十万 Note 精灵直接卡死
+		// (完整数据仍在 sectionNotes 里, 只是不全部实体化; 配合日常编辑足够)
+		var maxRenderedNotes:Int = 1500;
+		var renderedCount:Int = 0;
 		var beats:Float = getSectionBeats();
 		for (i in _song.notes[curSec].sectionNotes)
 		{
+			if (renderedCount >= maxRenderedNotes) break;
+			renderedCount++;
 			var note:Note = setupNoteData(i, false);
 			curRenderedNotes.add(note);
 			if (note.sustainLength > 0)
@@ -2759,6 +2765,8 @@ class ChartingState extends MusicBeatState
 		{
 			if(endThing > i[0] && i[0] >= startThing)
 			{
+				if (renderedCount >= maxRenderedNotes) break;
+				renderedCount++;
 				var note:Note = setupNoteData(i, false);
 				curRenderedNotes.add(note);
 
@@ -2781,6 +2789,8 @@ class ChartingState extends MusicBeatState
 		if(curSec < _song.notes.length-1) {
 			for (i in _song.notes[curSec+1].sectionNotes)
 			{
+				if (renderedCount >= maxRenderedNotes) break;
+				renderedCount++;
 				var note:Note = setupNoteData(i, true);
 				note.alpha = 0.6;
 				nextRenderedNotes.add(note);
