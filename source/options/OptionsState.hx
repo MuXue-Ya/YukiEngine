@@ -383,9 +383,6 @@ class OptionsState extends MusicBeatState
 		addOption(option);
 		#end
 
-		var option:Option = new Option('连击叠加', "关闭后评价与连击数字不再叠加，\n节省内存且更易读。", 'comboStacking', 'bool');
-		addOption(option);
-
 		return arr;
 	}
 

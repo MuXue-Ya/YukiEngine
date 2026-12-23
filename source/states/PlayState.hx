@@ -2078,10 +2078,9 @@ class PlayState extends MusicBeatState
 		super.update(elapsed);
 
 
-		// 粘性弹出超时: 停手后淡出(连打时不断刷新不清场; 暂停时 songPosition 冻结→弹出同步冻结)
-		if ((ratingSticky != null || comboSticky != null || numSticky.length > 0)
-			&& Conductor.songPosition >= stickyExpireAt)
-			stickyStartFade();
+		// 评分弹出超时: 停手后淡出(连打时原地刷新; 暂停时 songPosition 冻结→弹出同步冻结)
+		if (popupActive && Conductor.songPosition >= popupExpireAt)
+			fadePopupAll();
 
 		flushScoreText(elapsed);	// A7: 评分文本限频落盘
 
@@ -3168,11 +3167,9 @@ class PlayState extends MusicBeatState
 			Paths.image(uiPrefix + 'num' + i + uiSuffix);
 	}
 
-	// ===== popUpScore 对象池: 弹出精灵(rating/combo 文字/数字)复用, 击中不再 new/destroy(削 GC 分配) =====
-	public var popupPool:Array<FlxSprite> = [];
-
-	// 本 port 的 flixel 无 FlxTween.killTweensOf: 弹出 tween 自行登记, 回收/复用时逐个 cancel
-	var popupTweens:Map<FlxSprite, Array<FlxTween>> = [];
+	// ===== 评分弹出: 常驻精灵原地刷新(评价图 / COMBO 字 / 连击数字), 停手后统一淡出 =====
+	// 不再有"堆叠/不堆叠"两套分支和对象池回收; 每类精灵整首歌只创建一次, 命中只换图/换数字。
+	var popupTweens:Map<FlxSprite, Array<FlxTween>> = new Map();
 
 	function regPopupTween(spr:FlxSprite, t:FlxTween):FlxTween
 	{
@@ -3187,69 +3184,68 @@ class PlayState extends MusicBeatState
 		var arr:Array<FlxTween> = popupTweens.get(spr);
 		if (arr == null) return;
 		for (t in arr)
-			if (t != null && t.active) t.cancel();	// 只 cancel 活跃 tween; 已完成的不动(防回调内重入)
+			if (t != null && t.active) t.cancel();
 		popupTweens.remove(spr);
 	}
 
-	function takePopupSprite():FlxSprite
+	var popupRating:FlxSprite = null;
+	var popupCombo:FlxSprite = null;
+	var popupDigits:Array<FlxSprite> = [];
+	var popupDigitKeys:Array<String> = [];
+	var popupDigitBaseY:Array<Float> = [];
+	var popupDigitScaleX:Array<Float> = [];
+	var popupDigitScaleY:Array<Float> = [];
+	var popupRatingKey:String = '';
+	var popupComboKey:String = '';
+	var popupRatingBaseY:Float = 0;
+	var popupRatingScaleX:Float = 1;
+	var popupRatingScaleY:Float = 1;
+	var popupComboBaseY:Float = 0;
+	var popupComboScaleX:Float = 1;
+	var popupComboScaleY:Float = 1;
+	var popupExpireAt:Float = 0;
+	var popupActive:Bool = false;
+	var popupTimeoutMs:Float = 600;	// 停手多久开始淡出(可调 400-1000)
+
+	function initPopupSprites():Void
 	{
-		var spr:FlxSprite = popupPool.pop();
-		if (spr == null) spr = new FlxSprite();
-		killPopupTweens(spr);				// 清掉上一轮残留的淡出/回弹 tween(含延迟中的, 防旧回调误回收)
-		spr.revive();
-		spr.scale.set(1, 1);				// 清残留缩放: 否则上一轮 Q 弹的 scale 会污染 setGraphicSize 的基准(越用越小)
-		spr.alpha = 1;
-		spr.angle = 0;
-		spr.velocity.set(0, 0);
-		spr.acceleration.set(0, 0);
-		return spr;
+		if (popupRating != null) return;
+		popupRating = new FlxSprite();
+		popupRating.visible = false;
+		comboGroup.add(popupRating);
+		popupCombo = new FlxSprite();
+		popupCombo.visible = false;
+		comboGroup.add(popupCombo);
+		for (i in 0...4)
+		{
+			var d:FlxSprite = new FlxSprite();
+			d.visible = false;
+			comboGroup.add(d);
+			popupDigits.push(d);
+			popupDigitKeys.push('');
+			popupDigitBaseY.push(0);
+			popupDigitScaleX.push(1);
+			popupDigitScaleY.push(1);
+		}
 	}
 
-	function recyclePopupSprite(spr:FlxSprite):Void
+	function fadePopupSprite(spr:FlxSprite):Void
 	{
+		if (spr == null || !spr.visible) return;
 		killPopupTweens(spr);
-		spr.velocity.set(0, 0);
-		spr.acceleration.set(0, 0);
-		spr.kill();
-		comboGroup.remove(spr);
-		popupPool.push(spr);
+		var target:FlxSprite = spr;
+		regPopupTween(target, FlxTween.tween(target, {alpha: 0}, 0.2 / playbackRate, {
+			onComplete: function(t:FlxTween) { target.visible = false; }
+		}));
 	}
 
-	// ===== 粘性弹出(comboStacking=开): 击中原地刷新, 停手超时淡出; 暂停时随 songPosition 冻结 =====
-	var ratingSticky:FlxSprite = null;
-	var comboSticky:FlxSprite = null;
-	var numSticky:Array<FlxSprite> = [];
-	var stickyExpireAt:Float = 0;
-	var stickyTimeoutMs:Float = 600;	// 停手多久开始淡出(可调 400-1000)
-
-	function clearSticky():Void
+	function fadePopupAll():Void
 	{
-		if (ratingSticky != null) { var s:FlxSprite = ratingSticky; ratingSticky = null; recyclePopupSprite(s); }
-		if (comboSticky != null) { var s:FlxSprite = comboSticky; comboSticky = null; recyclePopupSprite(s); }
-		while (numSticky.length > 0)
-		{
-			var s:FlxSprite = numSticky.pop();
-			if (s != null) recyclePopupSprite(s);
-		}
-	}
-
-	function stickyStartFade():Void
-	{
-		var group:Array<FlxSprite> = [];
-		if (ratingSticky != null) group.push(ratingSticky);
-		if (comboSticky != null) group.push(comboSticky);
-		for (tmpS in numSticky) if (tmpS != null) group.push(tmpS);
-		ratingSticky = null; comboSticky = null; numSticky = [];
-		for (tmpS in group)
-		{
-			var s:FlxSprite = tmpS;	// 循环体内重新声明, 闭包按次捕获
-			regPopupTween(s, FlxTween.tween(s, {alpha: 0}, 0.2 / playbackRate, {
-				onComplete: function(t:FlxTween)
-				{
-					recyclePopupSprite(s);
-				}
-			}));
-		}
+		popupActive = false;
+		if (popupRating == null) return;
+		fadePopupSprite(popupRating);
+		fadePopupSprite(popupCombo);
+		for (d in popupDigits) fadePopupSprite(d);
 	}
 
 	private function popUpScore(note:Note = null):Void
@@ -3261,20 +3257,7 @@ class PlayState extends MusicBeatState
 		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
 		vocals.volume = 1;
 
-		var stickyMode:Bool = ClientPrefs.data.comboStacking;
-		if (stickyMode)
-			clearSticky();		// 粘性模式: 旧的立即回池, 原地刷新(任何时刻每类至多 1 个, 鬼影堆叠根除)
-		else if (comboGroup.members.length > 0) {
-			var ci:Int = comboGroup.members.length - 1;
-			while (ci >= 0) {
-				var spr:FlxSprite = cast comboGroup.members[ci];
-				if (spr != null) recyclePopupSprite(spr);
-				ci--;
-			}
-		}
-
 		var placement:Float = FlxG.width * 0.35;
-		var rating:FlxSprite = takePopupSprite();
 		var score:Int = 350;
 
 		//tryna do MS based judgment due to popular demand
@@ -3310,146 +3293,125 @@ class PlayState extends MusicBeatState
 			antialias = !isPixelStage;
 		}
 
-		rating.loadGraphic(Paths.image(uiPrefix + daRating.image + uiSuffix));
-		rating.screenCenter();
-		rating.x = placement - 40;
-		rating.y -= 60;
-		if (!stickyMode)
-		{
-			rating.acceleration.y = 550 * playbackRate * playbackRate;
-			rating.velocity.y -= FlxG.random.int(140, 175) * playbackRate;
-			rating.velocity.x -= FlxG.random.int(0, 10) * playbackRate;
-		}	// 粘性模式: 停住不动(take 已归零速度/重力), 击中刷新+Q弹, 停手超时淡出
-		rating.visible = (!ClientPrefs.data.hideHud && showRating);
-		rating.x += ClientPrefs.data.comboOffset[0];
-		rating.y -= ClientPrefs.data.comboOffset[1];
-		rating.antialiasing = antialias;
+		initPopupSprites();
+		var hideHud:Bool = ClientPrefs.data.hideHud;
+		var offX:Int = ClientPrefs.data.comboOffset[0];
+		var offY:Int = ClientPrefs.data.comboOffset[1];
+		var offNumX:Int = ClientPrefs.data.comboOffset[2];
+		var offNumY:Int = ClientPrefs.data.comboOffset[3];
 
-		var comboSpr:FlxSprite = takePopupSprite();
-		comboSpr.loadGraphic(Paths.image(uiPrefix + 'combo' + uiSuffix));
-		comboSpr.screenCenter();
-		comboSpr.x = placement;
-		if (!stickyMode)
+		// ---- 评价图: 只有图片变化时才 loadGraphic / 重算尺寸 ----
+		var ratingKey:String = uiPrefix + daRating.image + uiSuffix;
+		if (popupRatingKey != ratingKey)
 		{
-			comboSpr.acceleration.y = FlxG.random.int(200, 300) * playbackRate * playbackRate;
-			comboSpr.velocity.y -= FlxG.random.int(140, 160) * playbackRate;
+			killPopupTweens(popupRating);
+			popupRating.scale.set(1, 1);
+			popupRating.loadGraphic(Paths.image(ratingKey));
+			popupRating.screenCenter();
+			popupRatingBaseY = popupRating.y - 60;
+			if (!PlayState.isPixelStage) popupRating.setGraphicSize(Std.int(popupRating.width * 0.7));
+			else popupRating.setGraphicSize(Std.int(popupRating.width * daPixelZoom * 0.85));
+			popupRating.updateHitbox();
+			popupRatingScaleX = popupRating.scale.x;
+			popupRatingScaleY = popupRating.scale.y;
+			popupRatingKey = ratingKey;
 		}
-		comboSpr.visible = (!ClientPrefs.data.hideHud && showCombo);
-		comboSpr.x += ClientPrefs.data.comboOffset[0];
-		comboSpr.y -= ClientPrefs.data.comboOffset[1];
-		comboSpr.antialiasing = antialias;
-		comboSpr.y += 60;
-		if (!stickyMode)
-			comboSpr.velocity.x += FlxG.random.int(1, 10) * playbackRate;
-		comboGroup.add(rating);
+		killPopupTweens(popupRating);
+		popupRating.antialiasing = antialias;
+		popupRating.visible = (!hideHud && showRating);
+		popupRating.alpha = 1;
+		popupRating.angle = 0;
+		popupRating.scale.set(popupRatingScaleX, popupRatingScaleY);
+		popupRating.x = placement - 40 + offX;
+		popupRating.y = popupRatingBaseY - offY;
 
-		if (!PlayState.isPixelStage)
+		// ---- combo 字样 ----
+		var comboKey:String = uiPrefix + 'combo' + uiSuffix;
+		if (popupComboKey != comboKey)
 		{
-			rating.setGraphicSize(Std.int(rating.width * 0.7));
-			comboSpr.setGraphicSize(Std.int(comboSpr.width * 0.7));
+			killPopupTweens(popupCombo);
+			popupCombo.scale.set(1, 1);
+			popupCombo.loadGraphic(Paths.image(comboKey));
+			popupCombo.screenCenter();
+			popupComboBaseY = popupCombo.y + 60;
+			if (!PlayState.isPixelStage) popupCombo.setGraphicSize(Std.int(popupCombo.width * 0.7));
+			else popupCombo.setGraphicSize(Std.int(popupCombo.width * daPixelZoom * 0.85));
+			popupCombo.updateHitbox();
+			popupComboScaleX = popupCombo.scale.x;
+			popupComboScaleY = popupCombo.scale.y;
+			popupComboKey = comboKey;
 		}
-		else
-		{
-			rating.setGraphicSize(Std.int(rating.width * daPixelZoom * 0.85));
-			comboSpr.setGraphicSize(Std.int(comboSpr.width * daPixelZoom * 0.85));
-		}
+		killPopupTweens(popupCombo);
+		popupCombo.antialiasing = antialias;
+		popupCombo.visible = (!hideHud && showCombo);
+		popupCombo.alpha = 1;
+		popupCombo.angle = 0;
+		popupCombo.scale.set(popupComboScaleX, popupComboScaleY);
+		popupCombo.y = popupComboBaseY - offY;
 
-		comboSpr.updateHitbox();
-		rating.updateHitbox();
-
-		// Q弹: 随机初倾 + 果冻起手(横拉纵压), 弹性回正; 数字保持原版不倾斜
-		var rbX:Float = rating.scale.x;
-		var rbY:Float = rating.scale.y;
-		rating.angle = FlxG.random.float(-10, 10);
-		rating.scale.set(rbX * 1.3, rbY * 0.8);
-		regPopupTween(rating, FlxTween.tween(rating, {angle: 0}, 0.5 / playbackRate, {ease: FlxEase.elasticOut}));
-		regPopupTween(rating, FlxTween.tween(rating.scale, {x: rbX, y: rbY}, 0.45 / playbackRate, {ease: FlxEase.backOut}));
-
-		var cbX:Float = comboSpr.scale.x;
-		var cbY:Float = comboSpr.scale.y;
-		comboSpr.angle = FlxG.random.float(-10, 10);
-		comboSpr.scale.set(cbX * 1.3, cbY * 0.8);
-		regPopupTween(comboSpr, FlxTween.tween(comboSpr, {angle: 0}, 0.5 / playbackRate, {ease: FlxEase.elasticOut}));
-		regPopupTween(comboSpr, FlxTween.tween(comboSpr.scale, {x: cbX, y: cbY}, 0.45 / playbackRate, {ease: FlxEase.backOut}));
-
+		// ---- 连击数字: 3 位(<1000) / 4 位(>=1000), 固定 4 个精灵复用 ----
 		var seperatedScore:Array<Int> = [];
-
-		if(combo >= 1000) {
-			seperatedScore.push(Math.floor(combo / 1000) % 10);
-		}
+		if(combo >= 1000) seperatedScore.push(Math.floor(combo / 1000) % 10);
 		seperatedScore.push(Math.floor(combo / 100) % 10);
 		seperatedScore.push(Math.floor(combo / 10) % 10);
 		seperatedScore.push(combo % 10);
 
-		var daLoop:Int = 0;
 		var xThing:Float = 0;
-		if (showCombo)
-			comboGroup.add(comboSpr);
-
-		for (i in seperatedScore)
+		var numCount:Int = seperatedScore.length;
+		for (i in 0...4)
 		{
-			var numScore:FlxSprite = takePopupSprite();
-			numScore.loadGraphic(Paths.image(uiPrefix + 'num' + Std.int(i) + uiSuffix));
-			numScore.screenCenter();
-			numScore.x = placement + (43 * daLoop) - 90 + ClientPrefs.data.comboOffset[2];
-			numScore.y += 80 - ClientPrefs.data.comboOffset[3];
-
-			if (!PlayState.isPixelStage) numScore.setGraphicSize(Std.int(numScore.width * 0.5));
-			else numScore.setGraphicSize(Std.int(numScore.width * daPixelZoom));
-			numScore.updateHitbox();
-
-			if (!stickyMode)
+			var dSpr:FlxSprite = popupDigits[i];
+			if (i >= numCount)
 			{
-				numScore.acceleration.y = FlxG.random.int(200, 300) * playbackRate * playbackRate;
-				numScore.velocity.y -= FlxG.random.int(140, 160) * playbackRate;
-				numScore.velocity.x = FlxG.random.float(-5, 5) * playbackRate;
+				dSpr.visible = false;
+				continue;
 			}
-			numScore.visible = !ClientPrefs.data.hideHud;
-			numScore.antialiasing = antialias;
-
-			//if (combo >= 10 || combo == 0)
-			if(showComboNum)
-				comboGroup.add(numScore);
-
-			if (stickyMode)
-				numSticky.push(numScore);	// 粘性: 停住常驻, 超时统一淡出
-			else
+			var digitVal:Int = seperatedScore[i];
+			var digitKey:String = uiPrefix + 'num' + digitVal + uiSuffix;
+			if (popupDigitKeys[i] != digitKey)
 			{
-				regPopupTween(numScore, FlxTween.tween(numScore, {alpha: 0}, 0.2 / playbackRate, {
-					onComplete: function(tween:FlxTween)
-					{
-						recyclePopupSprite(numScore);
-					},
-					startDelay: Conductor.crochet * 0.002 / playbackRate
-				}));
+				killPopupTweens(dSpr);
+				dSpr.scale.set(1, 1);
+				dSpr.loadGraphic(Paths.image(digitKey));
+				dSpr.screenCenter();
+				popupDigitBaseY[i] = dSpr.y + 80;
+				if (!PlayState.isPixelStage) dSpr.setGraphicSize(Std.int(dSpr.width * 0.5));
+				else dSpr.setGraphicSize(Std.int(dSpr.width * daPixelZoom));
+				dSpr.updateHitbox();
+				popupDigitScaleX[i] = dSpr.scale.x;
+				popupDigitScaleY[i] = dSpr.scale.y;
+				popupDigitKeys[i] = digitKey;
 			}
+			killPopupTweens(dSpr);
+			dSpr.antialiasing = antialias;
+			dSpr.visible = (!hideHud && showComboNum);
+			dSpr.alpha = 1;
+			dSpr.x = placement + (43 * i) - 90 + offNumX;
+			dSpr.y = popupDigitBaseY[i] - offNumY;
+			dSpr.scale.set(popupDigitScaleX[i], popupDigitScaleY[i]);
+			if (dSpr.x > xThing) xThing = dSpr.x;
+		}
+		popupCombo.x = xThing + 50;
 
-			daLoop++;
-			if(numScore.x > xThing) xThing = numScore.x;
-		}
-		comboSpr.x = xThing + 50;
-		if (stickyMode)
+		// ---- Q 弹: 评价图与 combo 字随机初倾 + 果冻起手; 数字不动(与原版一致) ----
+		if (popupRating.visible)
 		{
-			// 登记粘性实例 + 超时点: 停手 stickyTimeoutMs 后由 update 触发淡出
-			ratingSticky = rating;
-			comboSticky = comboSpr;
-			stickyExpireAt = Conductor.songPosition + stickyTimeoutMs / playbackRate;
+			popupRating.angle = FlxG.random.float(-10, 10);
+			popupRating.scale.set(popupRatingScaleX * 1.3, popupRatingScaleY * 0.8);
+			regPopupTween(popupRating, FlxTween.tween(popupRating, {angle: 0}, 0.5 / playbackRate, {ease: FlxEase.elasticOut}));
+			regPopupTween(popupRating, FlxTween.tween(popupRating.scale, {x: popupRatingScaleX, y: popupRatingScaleY}, 0.45 / playbackRate, {ease: FlxEase.backOut}));
 		}
-		else
+		if (popupCombo.visible)
 		{
-			regPopupTween(rating, FlxTween.tween(rating, {alpha: 0}, 0.2 / playbackRate, {
-				startDelay: Conductor.crochet * 0.001 / playbackRate
-			}));
+			popupCombo.angle = FlxG.random.float(-10, 10);
+			popupCombo.scale.set(popupComboScaleX * 1.3, popupComboScaleY * 0.8);
+			regPopupTween(popupCombo, FlxTween.tween(popupCombo, {angle: 0}, 0.5 / playbackRate, {ease: FlxEase.elasticOut}));
+			regPopupTween(popupCombo, FlxTween.tween(popupCombo.scale, {x: popupComboScaleX, y: popupComboScaleY}, 0.45 / playbackRate, {ease: FlxEase.backOut}));
+		}
 
-			regPopupTween(comboSpr, FlxTween.tween(comboSpr, {alpha: 0}, 0.2 / playbackRate, {
-				onComplete: function(tween:FlxTween)
-				{
-					recyclePopupSprite(comboSpr);
-					recyclePopupSprite(rating);
-				},
-				startDelay: Conductor.crochet * 0.002 / playbackRate
-			}));
-		}
+		// ---- 停手超时淡出: 时间用 songPosition, 暂停时自动冻结 ----
+		popupActive = true;
+		popupExpireAt = Conductor.songPosition + popupTimeoutMs / playbackRate;
 		backend.PerfProbe.addAlloc('弹窗', __allocH);	// C: 分配归因
 	}
 

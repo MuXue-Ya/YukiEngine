@@ -56,7 +56,7 @@ import states.TitleState;
 	public var hitsoundVolume:Float = 0;
 	public var pauseMusic:String = 'Tea Time';
 	public var checkForUpdates:Bool = true;
-	public var comboStacking:Bool = true;
+	public var comboStacking:Bool = true;	// 已废弃: 设置里不再有开关(游戏内评分弹出已统一为原地刷新), 字段保留给旧存档/脚本兼容
 	public var gameplaySettings:Map<String, Dynamic> = [
 		'scrollspeed' => 1.0,
 		'scrolltype' => 'multiplicative', 
