@@ -4463,6 +4463,18 @@ class PlayState extends MusicBeatState
 					_frameBotHits++;
 					goodNoteHit(daNote);
 				}
+				else if (!daNote.wasGoodHit && !daNote.ignoreNote && !daNote.hitCausesMiss)
+				{
+					// 预算耗尽的廉价结算: 只标记命中, 让已越过受体的长按段立即被 clipToStrumNote 裁掉,
+					// 不再整根冲出受体上方; 普通 tap 按密度计入连击后直接回收。
+					// 不播动画/不弹窗(帧末统一刷), 统计口径与 addBotBulkHit 一致。
+					daNote.wasGoodHit = true;
+					if (!daNote.isSustainNote)
+					{
+						addBotBulkHit((daNote.noteDensity > 0) ? daNote.noteDensity : 1);
+						invalidateNote(daNote);
+					}
+				}
 			}
 		}
 		else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
