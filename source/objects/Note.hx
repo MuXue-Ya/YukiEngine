@@ -70,6 +70,8 @@ class Note extends FlxSprite
 	public var memberIndex:Int = -1;
 	public var activeIdx:Int = -1;
 	public var culled:Bool = false;
+	/** Turbo 折叠后的原始音符数量(1=未折叠); 命中/漏接按数量计入 combo/评分 */
+	public var noteDensity:Int = 1;
 
 	public var tail:Array<Note> = []; // for sustains
 	public var parent:Note;
@@ -278,6 +280,7 @@ class Note extends FlxSprite
 		memberIndex = -1;
 		activeIdx = -1;
 		culled = false;
+		noteDensity = 1;
 		kill();
 		active = false;
 		visible = false;
@@ -307,6 +310,7 @@ class Note extends FlxSprite
 		memberIndex = -1;
 		activeIdx = -1;
 		culled = false;
+		noteDensity = 1;
 		alpha = 1;
 		// 注意顺序: multSpeed 的 setter 会经 resizeByRatio 改 scale.y, 必须先于 scale 复位
 		multSpeed = 1;

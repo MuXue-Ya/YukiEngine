@@ -172,15 +172,19 @@ class PlayState extends MusicBeatState
 	public var chartSus:Array<Float> = [];		// sustainLength
 	public var chartGf:Array<Bool> = [];		// gfNote
 	public var chartType:Array<Dynamic> = [];	// noteType(原始 String/Int/null)
+	public var chartDensity:Array<Int> = [];	// Turbo 折叠密度(未折叠时为空)
 	public var chartIdx:Int = 0;			// 下一个待实例化的行
 	public var chartStepCrochet:Float = 0;	// 构建期快照: sustain 间距不随中途 BPM/rate 变化(对齐原版全量生成)
 	public static inline var CHART_SPAWN_WINDOW:Float = 8000;	// 预生成窗口(ms), 覆盖 playbackRate/multSpeed 最坏情况
-	public static inline var CHART_REFILL_CAP:Int = 48;	// 每帧最多实例化的谱面行数(移植 Seiun 物化预算思路; 极端谱面由超期跳过保底)
+	public static inline var CHART_REFILL_CAP:Int = 256;	// 每帧最多实例化的谱面行数(移植 Seiun 物化预算思路; 极端谱面由超期跳过保底)
 	public static inline var CHART_OVERDUE_MS:Float = 2000;	// 落后超过 2 秒的数据行直接跳过(不物化/不入组)
-	public static inline var NOTE_SPAWN_BUDGET:Int = 128;	// 每帧最多从 unspawnNotes 搬进 notes 的音符数(Seiun spawn budget)
+	public static inline var NOTE_SPAWN_BUDGET:Int = 256;	// 每帧最多从 unspawnNotes 搬进 notes 的音符数(Seiun spawn budget)
 	public var noteLimit:Int = 2000;	// 同时存活的音符上限(Seiun noteLimit; 0=不限)
 	public static inline var SUSTAIN_MAX_PIECES:Int = 512;	// 单个长按节最多展开的 sustain 小段数(超过截断, 防单行长按一帧建几千个 Note)
 	public static inline var BOTPLAY_HIT_BUDGET:Int = 96;	// Botplay/对手侧每帧最多结算的命中数, 防一堆音符同时到期一帧打几千次 goodNoteHit
+	public static inline var TURBO_FOLD_MIN_NOTES:Int = 20000;	// 超过此行数自动启用 Seiun Turbo 幽灵音符折叠
+	public static inline var TURBO_FOLD_MIN_GAP_PX:Float = 4.0;
+	public static inline var TURBO_FOLD_MAX_DENSITY:Int = 65536;
 	public static inline var MAX_SPLASH_ALIVE:Int = 256;
 	public static inline var SPLASH_FRAME_BUDGET:Int = 16;
 	var splashBudget:Int = SPLASH_FRAME_BUDGET;
@@ -1775,6 +1779,10 @@ class PlayState extends MusicBeatState
 			chartTimes = t2; chartDataI = d2; chartPress = p2;
 			chartSus = s2; chartGf = g2; chartType = ty2;
 		}
+		// 大规模谱面: 物化前做 Seiun Turbo 幽灵音符折叠(同轨同侧屏幕间距<4px 的普通 tap 合并为一个代表,
+		// noteDensity 记录合并数; 命中/漏接按密度计数), 避免密集段把生成/绘制预算压垮后箭头整段消失。
+		if (chartTimes.length > TURBO_FOLD_MIN_NOTES)
+			foldDenseChart();
 		backend.PerfProbe.log('[谱面] 数据行=' + chartTimes.length + ' 窗口化生成开启');
 		backend.PerfProbe.loadMark('谱面数据构建完');
 		for (event in songData.events) //Event Notes
@@ -1782,6 +1790,98 @@ class PlayState extends MusicBeatState
 				makeEvent(event, i);
 
 		generatedMusic = true;
+	}
+
+	/**
+	 * Seiun TurboDensity 的适配版: 同轨同侧、屏幕像素间距 < 4px 的普通 tap 折叠成一个代表,
+	 * 密度记录在 chartDensity / Note.noteDensity 中。
+	 * - 长按头/尾、GF 音符、自定义 noteType 不折叠(各自语义保持), 并切断该轨锚点;
+	 * - 保留每组最早音符作代表(与 Seiun 一致), 密度上限 65536;
+	 * - 只在大谱面(> TURBO_FOLD_MIN_NOTES 行)自动启用, 普通谱面行为不变。
+	 */
+	private function foldDenseChart():Void
+	{
+		var count:Int = chartTimes.length;
+		if (count < 2) return;
+
+		var effSpeed:Float = songSpeed / Math.max(0.0001, playbackRate);
+		var rate:Float = 0.45 * effSpeed;	// 每个谱面毫秒在屏幕上的像素距离
+		if (!(rate > 0)) rate = 0.45;
+
+		var anchor:Array<Int> = [];
+		var anchorTime:Array<Float> = [];
+		for (i in 0...8)
+		{
+			anchor.push(-1);
+			anchorTime.push(0);
+		}
+
+		var outTimes:Array<Float> = [];
+		var outData:Array<Int> = [];
+		var outPress:Array<Bool> = [];
+		var outSus:Array<Float> = [];
+		var outGf:Array<Bool> = [];
+		var outType:Array<Dynamic> = [];
+		var outDensity:Array<Int> = [];
+
+		var merged:Int = 0;
+		for (i in 0...count)
+		{
+			var t:Float = chartTimes[i];
+			var lane:Int = Std.int(Math.abs(chartDataI[i])) % 4;
+			var press:Bool = chartPress[i];
+			var slot:Int = lane + (press ? 4 : 0);
+			var sus:Float = chartSus[i];
+			var typ:Dynamic = chartType[i];
+			var gf:Bool = chartGf[i];
+			var simple:Bool = !gf && (sus <= 0) && (typ == null || Std.string(typ) == '');
+
+			if (simple)
+			{
+				var ai:Int = anchor[slot];
+				if (ai >= 0)
+				{
+					var dt:Float = t - anchorTime[slot];
+					if (dt <= 1.0 || (TURBO_FOLD_MIN_GAP_PX > 0 && dt * rate < TURBO_FOLD_MIN_GAP_PX))
+					{
+						if (outDensity[ai] < TURBO_FOLD_MAX_DENSITY)
+						{
+							outDensity[ai]++;
+							merged++;
+							continue;
+						}
+					}
+				}
+			}
+
+			var oi:Int = outTimes.length;
+			outTimes.push(t);
+			outData.push(chartDataI[i]);
+			outPress.push(press);
+			outSus.push(sus);
+			outGf.push(gf);
+			outType.push(typ);
+			outDensity.push(1);
+			if (simple)
+			{
+				anchor[slot] = oi;
+				anchorTime[slot] = t;
+			}
+			else
+			{
+				anchor[slot] = -1;
+			}
+		}
+
+		chartTimes = outTimes;
+		chartDataI = outData;
+		chartPress = outPress;
+		chartSus = outSus;
+		chartGf = outGf;
+		chartType = outType;
+		chartDensity = outDensity;
+		if (noteLimit < 4096) noteLimit = 4096;
+		backend.PerfProbe.log('[谱面] Turbo折叠: ' + count + ' -> ' + outDensity.length + ' 行, 合并 ' + merged + ' 个重叠 tap');
 	}
 
 	// 窗口化生成: 把数据行实例化为 Note(含 sustain 链) —— 逻辑=原全量构建的逐行版本
@@ -1801,6 +1901,7 @@ class PlayState extends MusicBeatState
 		swagNote.sustainLength = chartSus[idx];
 		swagNote.gfNote = chartGf[idx];
 		swagNote.noteType = chartType[idx];
+		swagNote.noteDensity = (chartDensity.length > idx) ? chartDensity[idx] : 1;
 		swagNote.scrollFactor.set();
 
 		unspawnNotes.push(swagNote);
@@ -2313,9 +2414,9 @@ class PlayState extends MusicBeatState
 		{
 			var __pxPerMs:Float = 0.45 * songSpeed / playbackRate;
 			if (__pxPerMs < 0.0001) __pxPerMs = 0.0001;
-			// 预生成要留出一帧预算之外的缓冲(物化上限 48 行/帧), 但不能无限提前
-			var __preTime:Float = spawnTime * playbackRate + 1000;
-			if (_visHorizonMs > __preTime) __preTime = _visHorizonMs;
+			// 预生成只比可见视野再提前一点(物化上限 256 行/帧), 避免为 3 秒前的不可见音符
+			// 构建/排序海量 unspawnNotes(密集谱面队列/排序曾经是掉帧源)。
+			var __preTime:Float = _visHorizonMs + 750.0;
 			if (__preTime < 500) __preTime = 500;
 			var __filled:Int = 0;
 			var __skipped:Int = 0;
@@ -2341,6 +2442,17 @@ class PlayState extends MusicBeatState
 					var __t:Float = chartTimes[chartIdx];
 					if (__t < Conductor.songPosition - CHART_OVERDUE_MS)
 					{
+						// Botplay 的进度承诺: 被超期跳过的普通玩家 tap 直接按最高评价计入,
+						// 否则密集段后 combo/命中数与实际谱面脱节(Seiun bulkSettleNote 的简化版)。
+						if (cpuControlled && chartPress[chartIdx] && !chartGf[chartIdx] && chartSus[chartIdx] <= 0)
+						{
+							var __skipType:Dynamic = chartType[chartIdx];
+							if (__skipType == null || Std.string(__skipType) == '')
+							{
+								var __skipDen:Int = (chartDensity.length > chartIdx) ? chartDensity[chartIdx] : 1;
+								addBotBulkHit(__skipDen);
+							}
+						}
 						// 生成器落后/极端谱面: 这行已经不可能正常打, 数据层直接跳过(不 new Note, 不排序, 不入组)
 						chartIdx++;
 						__skipped++;
@@ -2367,7 +2479,13 @@ class PlayState extends MusicBeatState
 				__drop++;
 			if (__drop > 0)
 			{
-				for (__di in 0...__drop) unspawnNotes[__di].recycle();
+				for (__di in 0...__drop)
+				{
+					var __dropNote:Note = unspawnNotes[__di];
+					if (canBotBulkCountNote(__dropNote) && !__dropNote.wasGoodHit)
+						addBotBulkHit((__dropNote.noteDensity > 0) ? __dropNote.noteDensity : 1);
+					__dropNote.recycle();
+				}
 				unspawnNotes.splice(0, __drop);
 			}
 		}
@@ -3371,10 +3489,11 @@ class PlayState extends MusicBeatState
 
 			//tryna do MS based judgment due to popular demand
 			daRating = Conductor.judgeNote(ratingsData, noteDiff / playbackRate);
+			var density:Int = (note.noteDensity > 0) ? note.noteDensity : 1;
 
-			totalNotesHit += daRating.ratingMod;
+			totalNotesHit += daRating.ratingMod * density;
 			note.ratingMod = daRating.ratingMod;
-			if(!note.ratingDisabled) daRating.hits++;
+			if(!note.ratingDisabled) daRating.hits += density;
 			note.rating = daRating.name;
 			score = daRating.score;
 
@@ -3382,11 +3501,11 @@ class PlayState extends MusicBeatState
 				spawnNoteSplashOnNote(note);
 
 			if(!practiceMode && !cpuControlled) {
-				songScore += score;
+				songScore += score * density;
 				if(!note.ratingDisabled)
 				{
-					songHits++;
-					totalPlayed++;
+					songHits += density;
+					totalPlayed += density;
 					RecalculateRating(false);
 				}
 			}
@@ -3556,11 +3675,10 @@ class PlayState extends MusicBeatState
 		if (!_botPopupDirty) return;
 		_botPopupDirty = false;
 		var n:Note = _botPopupNote;
-		if (n == null) return;
+		_botPopupNote = null;
 		_botPopupFlushing = true;
 		popUpScore(n);
 		_botPopupFlushing = false;
-		_botPopupNote = null;
 	}
 
 	public var strumsBlocked:Array<Bool> = [];
@@ -4011,11 +4129,12 @@ class PlayState extends MusicBeatState
 
 		var lastCombo:Int = combo;
 		combo = 0;
+		var density:Int = (note != null && note.noteDensity > 0) ? note.noteDensity : 1;
 
-		health -= subtract * healthLoss;
-		if(!practiceMode) songScore -= 10;
-		if(!endingSong) songMisses++;
-		totalPlayed++;
+		health -= subtract * healthLoss * density;
+		if(!practiceMode) songScore -= 10 * density;
+		if(!endingSong) songMisses += density;
+		totalPlayed += density;
 		RecalculateRating(true);
 
 		// play character anims
@@ -4117,6 +4236,7 @@ class PlayState extends MusicBeatState
 		if (iconIsMissed) { iconIsMissed = false; startIconSquashByHp(0); startIconSquashByHp(1); }
 
 		var isSus:Bool = note.isSustainNote; //GET OUT OF MY HEAD, GET OUT OF MY HEAD, GET OUT OF MY HEAD
+		var density:Int = (note.noteDensity > 0) ? note.noteDensity : 1;
 		var leData:Int = Math.round(Math.abs(note.noteData));
 		var leType:String = note.noteType;
 
@@ -4210,12 +4330,12 @@ class PlayState extends MusicBeatState
 
 		if (!note.isSustainNote)
 		{
-			combo++;
+			combo += density;
 			popUpScore(note);
 		}
 		var gainHealth:Bool = true; // prevent health gain, *if* sustains are treated as a singular note
 		if (guitarHeroSustains && note.isSustainNote) gainHealth = false;
-		if (gainHealth) health += note.hitHealth * healthGain;
+		if (gainHealth) health += note.hitHealth * healthGain * density;
 
 		if (!hasNoScripts())
 		{
@@ -4250,6 +4370,33 @@ class PlayState extends MusicBeatState
 		idx = m.indexOf(note);
 		if (idx >= 0) note.memberIndex = idx;
 		return idx;
+	}
+
+	/** 仅 Botplay 下的普通玩家 tap 才允许在数据层/过期路径按密度补记命中。 */
+	function canBotBulkCountNote(note:Note):Bool
+	{
+		return cpuControlled && note != null && note.mustPress && !note.isSustainNote
+			&& note.sustainLength <= 0 && !note.gfNote && !note.ignoreNote && !note.blockHit
+			&& !note.hitCausesMiss && (note.noteType == null || note.noteType == '');
+	}
+
+	/**
+	 * Botplay 数据层命中: 不创建 Note、不播动画/音效, 只把密度计入 combo 与最高评价统计。
+	 * 弹窗在本帧末尾统一刷新(flushBotPopup); 统计口径与普通 botplay 命中一致。
+	 */
+	function addBotBulkHit(density:Int):Void
+	{
+		if (density <= 0) return;
+		combo += density;
+		var top:Rating = (ratingsData != null && ratingsData.length > 0) ? ratingsData[0] : null;
+		var mod:Float = (top != null) ? top.ratingMod : 1.0;
+		totalNotesHit += mod * density;
+		if (top != null)
+		{
+			top.hits += density;
+			_botPopupImage = top.image;
+		}
+		_botPopupDirty = true;
 	}
 
 	/**
@@ -4337,6 +4484,9 @@ class PlayState extends MusicBeatState
 		{
 			if (daNote.mustPress && !cpuControlled && !daNote.ignoreNote && !endingSong && (daNote.tooLate || !daNote.wasGoodHit))
 				noteMiss(daNote);
+			// Botplay 卡预算/卡剔除时仍把过期 player tap 记作命中, 保证连击不因帧率波动而丢。
+			if (canBotBulkCountNote(daNote) && !daNote.wasGoodHit)
+				addBotBulkHit((daNote.noteDensity > 0) ? daNote.noteDensity : 1);
 
 			daNote.active = daNote.visible = false;
 			invalidateNote(daNote);
