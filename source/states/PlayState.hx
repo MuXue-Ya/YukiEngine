@@ -4380,6 +4380,18 @@ class PlayState extends MusicBeatState
 			&& !note.hitCausesMiss && (note.noteType == null || note.noteType == '');
 	}
 
+	/** Botplay 过期/预算外的廉价结算: 只标记命中; 可选直接回收普通 tap, 不计动画/弹窗。 */
+	function botSettleDueNote(note:Note):Void
+	{
+		if (note == null || note.wasGoodHit) return;
+		note.wasGoodHit = true;
+		if (!note.isSustainNote)
+		{
+			addBotBulkHit((note.noteDensity > 0) ? note.noteDensity : 1);
+			invalidateNote(note);
+		}
+	}
+
 	/**
 	 * Botplay 数据层命中: 不创建 Note、不播动画/音效, 只把密度计入 combo 与最高评价统计。
 	 * 弹窗在本帧末尾统一刷新(flushBotPopup); 统计口径与普通 botplay 命中一致。
@@ -4452,27 +4464,45 @@ class PlayState extends MusicBeatState
 
 		// 屏幕外的音符不提交绘制(FlxGroup.draw 跳过 visible=false); 判定只用 strumTime。
 		daNote.visible = (daNote.y > -400 && daNote.y < FlxG.height + 400);
+		// Botplay 下越过受体上沿的普通箭头不提交绘制: 密集谱里未及时结算的音符不能冲到受体上方。
+		if (cpuControlled && !daNote.isSustainNote)
+		{
+			if (strum.downScroll)
+			{
+				if (daNote.y > strum.y) daNote.visible = false;
+			}
+			else if (daNote.y < strum.y)
+			{
+				daNote.visible = false;
+			}
+		}
 
 		if (daNote.mustPress)
 		{
-			if (cpuControlled && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
+			if (cpuControlled && !daNote.blockHit)
 			{
-				// Botplay 每帧命中预算: 一堆音符同时到期时下一帧继续, 不会一帧打几千次 goodNoteHit
-				if (_frameBotHits < BOTPLAY_HIT_BUDGET)
+				var __due:Bool = daNote.strumTime <= Conductor.songPosition;
+				if (!daNote.wasGoodHit)
 				{
-					_frameBotHits++;
-					goodNoteHit(daNote);
-				}
-				else if (!daNote.wasGoodHit && !daNote.ignoreNote && !daNote.hitCausesMiss)
-				{
-					// 预算耗尽的廉价结算: 只标记命中, 让已越过受体的长按段立即被 clipToStrumNote 裁掉,
-					// 不再整根冲出受体上方; 普通 tap 按密度计入连击后直接回收。
-					// 不播动画/不弹窗(帧末统一刷), 统计口径与 addBotBulkHit 一致。
-					daNote.wasGoodHit = true;
-					if (!daNote.isSustainNote)
+					if (daNote.canBeHit && (daNote.isSustainNote || __due))
 					{
-						addBotBulkHit((daNote.noteDensity > 0) ? daNote.noteDensity : 1);
-						invalidateNote(daNote);
+						// Botplay 每帧命中预算: 一堆音符同时到期时下一帧继续, 不会一帧打几千次 goodNoteHit
+						if (_frameBotHits < BOTPLAY_HIT_BUDGET)
+						{
+							_frameBotHits++;
+							goodNoteHit(daNote);
+						}
+						else if (!daNote.ignoreNote && !daNote.hitCausesMiss)
+						{
+							// 预算耗尽: 廉价结算, 避免音符滞留/长按尾段冲出受体。
+							botSettleDueNote(daNote);
+						}
+					}
+					else if (__due && !daNote.ignoreNote && !daNote.hitCausesMiss)
+					{
+						// 已经到时间但错过了 canBeHit 窗口(帧抖动/高密度/剔除边界):
+						// 仍按过期判定直接结算回收, 不让它画在受体上方再飞走。
+						botSettleDueNote(daNote);
 					}
 				}
 			}
