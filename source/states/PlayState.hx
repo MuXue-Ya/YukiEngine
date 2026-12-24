@@ -162,7 +162,7 @@ class PlayState extends MusicBeatState
 	public var gf:Character = null;
 	public var boyfriend:Character = null;
 
-	public var notes:FlxTypedGroup<Note>;
+	public var notes:NoteGroup;
 	public var unspawnNotes:Array<Note> = [];
 
 	// ===== 谱面数据层(窗口化生成): 平铺数据不实例化 Note, 滚动生成 =====
@@ -184,6 +184,31 @@ class PlayState extends MusicBeatState
 	public static inline var MAX_SPLASH_ALIVE:Int = 256;
 	public static inline var SPLASH_FRAME_BUDGET:Int = 16;
 	var splashBudget:Int = SPLASH_FRAME_BUDGET;
+
+	// ===== Seiun 式箭头运行期优化 =====
+	var _frameBotHits:Int = 0;
+	var _frameOppHits:Int = 0;
+	var _playerLaneCos:Array<Float> = [];
+	var _playerLaneSin:Array<Float> = [];
+	var _oppLaneCos:Array<Float> = [];
+	var _oppLaneSin:Array<Float> = [];
+	var _cullDistPlayer:Float = 2200;
+	var _cullDistOpponent:Float = 2200;
+	var _visHorizonMs:Float = 2000;
+	var _noteSortArr:Array<Note> = [];
+	var _noteSortIdx:Array<Int> = [];
+	var _noteSortRange:Int = 0;
+	var _cmpNoteY:Note->Note->Int = null;
+	// Botplay/对手侧同帧同轨只播一次 sing/confirm 动画(Seiun once-per-lane-per-frame)
+	var _botCharAnim:Array<Bool> = [false, false, false, false, false, false, false, false];
+	var _botStrumConfirm:Array<Bool> = [false, false, false, false];
+	var _oppCharAnim:Array<Bool> = [false, false, false, false, false, false, false, false];
+	var _oppStrumConfirm:Array<Bool> = [false, false, false, false];
+	// Botplay 同帧多次命中只更新一次评价弹窗(Seiun bulkHit 的显示批量), 统计仍逐音符累计
+	var _botPopupDirty:Bool = false;
+	var _botPopupFlushing:Bool = false;
+	var _botPopupNote:Note = null;
+	var _botPopupImage:String = '';
 
 	// 长按(sustain)链分帧生成状态: 一次 makeChartNote 只建主音符, 小段按 CHART_REFILL_CAP 分多帧展开
 	var pendingHoldNote:Note = null;
@@ -2275,17 +2300,23 @@ class PlayState extends MusicBeatState
 		}
 		doDeathCheck();
 
+		// 每帧先按实际受体几何/镜头缩放刷新屏外剔除距离与可见生成视野, 再算每轨三角函数缓存
+		if (generatedMusic && startedCountdown)
+		{
+			refreshNoteCullRanges(elapsed);
+			refreshLaneTrigCaches();
+		}
+
 		// ===== 谱面窗口化(移植 Seiun 思路): 可见视野内才物化 + 超期行直接跳过 + 实例化/入组/存活上限 =====
 		// 长按链也受这里的每帧物化预算约束: 一行超长 hold 不会再一次性建几千个 Note
 		if (generatedMusic && (chartIdx < chartTimes.length || pendingHoldNote != null))
 		{
-			var __pxPerMs:Float = 0.45 * songSpeed * playbackRate;
+			var __pxPerMs:Float = 0.45 * songSpeed / playbackRate;
 			if (__pxPerMs < 0.0001) __pxPerMs = 0.0001;
-			var __visMs:Float = (FlxG.height + 500) / __pxPerMs;
-			if (__visMs < 500) __visMs = 500;
-			var __preTime:Float = spawnTime * playbackRate + CHART_SPAWN_WINDOW;
-			if (songSpeed < 1) __preTime /= songSpeed;
-			if (__preTime > __visMs + 1000) __preTime = __visMs + 1000;
+			// 预生成要留出一帧预算之外的缓冲(物化上限 48 行/帧), 但不能无限提前
+			var __preTime:Float = spawnTime * playbackRate + 1000;
+			if (_visHorizonMs > __preTime) __preTime = _visHorizonMs;
+			if (__preTime < 500) __preTime = 500;
 			var __filled:Int = 0;
 			var __skipped:Int = 0;
 
@@ -2346,10 +2377,8 @@ class PlayState extends MusicBeatState
 			var __time:Float = spawnTime * playbackRate;
 			if(songSpeed < 1) __time /= songSpeed;
 			if(unspawnNotes[0].multSpeed < 1) __time /= unspawnNotes[0].multSpeed;
-			// 可见视野: 屏幕上画不出来的音符不必提前物化(Seiun visible horizon)
-			var __horizon:Float = (FlxG.height + 500) / (0.45 * songSpeed * playbackRate);
-			if (__horizon < 400) __horizon = 400;
-			if (__time > __horizon) __time = __horizon;
+			// 可见视野: 由 refreshNoteCullRanges 按真实受体几何/镜头缩放推导
+			if (_visHorizonMs > 0 && __time > _visHorizonMs) __time = _visHorizonMs;
 
 			var __spawned:Int = 0;
 			while (unspawnNotes.length > 0
@@ -2358,9 +2387,9 @@ class PlayState extends MusicBeatState
 				&& notes.length < noteLimit)
 			{
 				var dunceNote:Note = unspawnNotes[0];
-				notes.add(dunceNote);	// 追加到组尾(不再 insert(0) 搬移数组); 存活上限后组本身也很小
+				notes.addFast(dunceNote);	// Seiun 式 O(1) 追加, 免 add() 的 indexOf/getFirstNull O(n) 扫描
 				dunceNote.spawned = true;
-				var __noteIdx:Int = notes.length - 1;
+				var __noteIdx:Int = noteIndexFast(dunceNote);
 
 				#if LUA_ALLOWED
 				if (luaArray.length > 0)
@@ -2397,79 +2426,35 @@ class PlayState extends MusicBeatState
 					var __noteT0:Float = backend.PerfProbe.enabled ? haxe.Timer.stamp() * 1000 : 0;	// D2: 音符循环耗时单独计时
 					#end
 					// B3: 手写循环替代 forEachAlive(闭包) —— 每帧省两个闭包分配与回调间接开销
-					// 语义对齐 flixel: 遍历 members 活元素; invalidateNote 在遍历中 remove 的行为与原版一致
+					// 语义对齐 flixel: 遍历 members 活元素; 回收采用 swap-remove, 当前元素被移走时
+					// 尾部元素会填进同一槽位, 因此不推进下标(Seiun 的 activeNotes 同款补偿)。
 					var noteMembers:Array<Note> = notes.members;
 					if(startedCountdown)
 					{
 						var fakeCrochet:Float = (60 / SONG.bpm) * 1000;
-						var __botHits:Int = 0;
-						var __oppHits:Int = 0;
-						for (i in 0...noteMembers.length)
+						_frameBotHits = 0;
+						_frameOppHits = 0;
+						resetBotGateArrays();
+						var __ni:Int = 0;
+						while (__ni < notes.length)
 						{
-							var daNote:Note = noteMembers[i];
-							if(daNote == null || !daNote.alive) continue;
-
-							// Seiun 式精确屏外剔除: 距离超出可见像素带的音符, 本帧跳过三角函数/裁剪/判定准备/绘制;
-							// 但已经过了 noteKillOffset 的音符必须继续走下面的 miss/kill 路径。
-							if (daNote.copyX && daNote.copyY && !daNote.inEditor)
+							var daNote:Note = noteMembers[__ni];
+							var __lenBefore:Int = notes.length;
+							if (daNote == null || !daNote.alive)
 							{
-								var __dt:Float = Conductor.songPosition - daNote.strumTime;
-								var __dist:Float = __dt * 0.45 * songSpeed * daNote.multSpeed;
-								if (__dist < 0) __dist = -__dist;
-								if (__dist > FlxG.height + 500 && __dt < noteKillOffset)
-								{
-									daNote.visible = false;
-									continue;
-								}
+								__ni++;
+								continue;
 							}
-
-							var strumGroup:FlxTypedGroup<StrumNote> = playerStrums;
-							if(!daNote.mustPress) strumGroup = opponentStrums;
-
-							var strum:StrumNote = strumGroup.members[daNote.noteData];
-							daNote.followStrumNote(strum, fakeCrochet, songSpeed / playbackRate);
-
-							// OGL: 屏幕外的音符直接不提交绘制(FlxGroup.draw 会跳过 visible=false 的成员),
-							// 省掉每帧的矩阵计算与一次 draw call; 判定只用 strumTime, 不受 visible 影响。
-							daNote.visible = (daNote.y > -400 && daNote.y < FlxG.height + 400);
-
-							if(daNote.mustPress)
-							{
-								if(cpuControlled && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
-								{
-									// Botplay 每帧命中预算: 一堆音符同时到期时下一帧继续, 不会一帧打几千次 goodNoteHit
-									if (__botHits < BOTPLAY_HIT_BUDGET)
-									{
-										__botHits++;
-										goodNoteHit(daNote);
-									}
-								}
-							}
-							else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
-							{
-								if (__oppHits < BOTPLAY_HIT_BUDGET)
-								{
-									__oppHits++;
-									opponentNoteHit(daNote);
-								}
-							}
-
-							if(daNote.isSustainNote && strum.sustainReduce) daNote.clipToStrumNote(strum);
-
-							// Kill extremely late notes and cause misses
-							if (Conductor.songPosition - daNote.strumTime > noteKillOffset)
-							{
-								if (daNote.mustPress && !cpuControlled && !daNote.ignoreNote && !endingSong && (daNote.tooLate || !daNote.wasGoodHit))
-									noteMiss(daNote);
-
-								daNote.active = daNote.visible = false;
-								invalidateNote(daNote);
-							}
+							updateDaNote(daNote, fakeCrochet);
+							if (notes.length == __lenBefore && __ni < notes.length && noteMembers[__ni] == daNote)
+								__ni++;
 						}
+						// 每帧只对被剔除后的可见音符排序(新生成/换位后仍保持绘制层次)
+						fasterNoteSort(ClientPrefs.data.downScroll ? FlxSort.ASCENDING : FlxSort.DESCENDING);
 					}
 					else
 					{
-						for (i in 0...noteMembers.length)
+						for (i in 0...notes.length)
 						{
 							var daNote:Note = noteMembers[i];
 							if(daNote == null || !daNote.alive) continue;
@@ -2481,6 +2466,8 @@ class PlayState extends MusicBeatState
 					if (__noteT0 > 0) backend.PerfProbe.addNoteMs(haxe.Timer.stamp() * 1000 - __noteT0);
 					#end
 				}
+				// Botplay: 本帧所有命中共享一次评价/连击弹窗刷新(避免每音符重建弹窗与 tween)
+				if (_botPopupDirty) flushBotPopup();
 			}
 			checkEventNote();
 		}
@@ -3369,37 +3356,56 @@ class PlayState extends MusicBeatState
 
 	private function popUpScore(note:Note = null):Void
 	{
+		var displayOnly:Bool = _botPopupFlushing;
 		var __allocH:Float = backend.PerfProbe.heapMB();	// C: 分配归因
-		// 判定直方图: 带符号偏差(正=按早, 负=按晚), 除以速率与判定窗口同尺度; botplay 不计
-		if (!cpuControlled)
-			backend.PerfProbe.onJudge((note.strumTime - Conductor.songPosition) / playbackRate, false);
-		var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
-		vocals.volume = 1;
+		var daRating:Rating = null;
+		if (!displayOnly)
+		{
+			// 判定直方图: 带符号偏差(正=按早, 负=按晚), 除以速率与判定窗口同尺度; botplay 不计
+			if (!cpuControlled)
+				backend.PerfProbe.onJudge((note.strumTime - Conductor.songPosition) / playbackRate, false);
+			var noteDiff:Float = Math.abs(note.strumTime - Conductor.songPosition + ClientPrefs.data.ratingOffset);
+			vocals.volume = 1;
 
-		var placement:Float = FlxG.width * 0.35;
-		var score:Int = 350;
+			var score:Int = 350;
 
-		//tryna do MS based judgment due to popular demand
-		var daRating:Rating = Conductor.judgeNote(ratingsData, noteDiff / playbackRate);
+			//tryna do MS based judgment due to popular demand
+			daRating = Conductor.judgeNote(ratingsData, noteDiff / playbackRate);
 
-		totalNotesHit += daRating.ratingMod;
-		note.ratingMod = daRating.ratingMod;
-		if(!note.ratingDisabled) daRating.hits++;
-		note.rating = daRating.name;
-		score = daRating.score;
+			totalNotesHit += daRating.ratingMod;
+			note.ratingMod = daRating.ratingMod;
+			if(!note.ratingDisabled) daRating.hits++;
+			note.rating = daRating.name;
+			score = daRating.score;
 
-		if(daRating.noteSplash && !note.noteSplashData.disabled)
-			spawnNoteSplashOnNote(note);
+			if(daRating.noteSplash && !note.noteSplashData.disabled)
+				spawnNoteSplashOnNote(note);
 
-		if(!practiceMode && !cpuControlled) {
-			songScore += score;
-			if(!note.ratingDisabled)
+			if(!practiceMode && !cpuControlled) {
+				songScore += score;
+				if(!note.ratingDisabled)
+				{
+					songHits++;
+					totalPlayed++;
+					RecalculateRating(false);
+				}
+			}
+
+			// Botplay 一帧可能命中几十上百个音符: 统计逐次累计, 但弹窗只在本帧末尾刷新一次。
+			if (cpuControlled)
 			{
-				songHits++;
-				totalPlayed++;
-				RecalculateRating(false);
+				_botPopupDirty = true;
+				_botPopupNote = note;
+				_botPopupImage = daRating.image;
+				return;
 			}
 		}
+		else
+		{
+			vocals.volume = 1;
+		}
+
+		var placement:Float = FlxG.width * 0.35;
 
 		var uiPrefix:String = "";
 		var uiSuffix:String = '';
@@ -3420,7 +3426,7 @@ class PlayState extends MusicBeatState
 		var offNumY:Int = ClientPrefs.data.comboOffset[3];
 
 		// ---- 评价图: 只有图片变化时才 loadGraphic / 重算尺寸 ----
-		var ratingKey:String = uiPrefix + daRating.image + uiSuffix;
+		var ratingKey:String = uiPrefix + (displayOnly ? _botPopupImage : daRating.image) + uiSuffix;
 		if (popupRatingKey != ratingKey)
 		{
 			killPopupTweens(popupRating);
@@ -3542,6 +3548,19 @@ class PlayState extends MusicBeatState
 		popupActive = true;
 		popupExpireAt = Conductor.songPosition + popupTimeoutMs / playbackRate;
 		backend.PerfProbe.addAlloc('弹窗', __allocH);	// C: 分配归因
+	}
+
+	/** Botplay 每帧结束时把本帧最后一次命中的评价/连击弹窗刷出来。 */
+	private function flushBotPopup():Void
+	{
+		if (!_botPopupDirty) return;
+		_botPopupDirty = false;
+		var n:Note = _botPopupNote;
+		if (n == null) return;
+		_botPopupFlushing = true;
+		popUpScore(n);
+		_botPopupFlushing = false;
+		_botPopupNote = null;
 	}
 
 	public var strumsBlocked:Array<Bool> = [];
@@ -3895,15 +3914,23 @@ class PlayState extends MusicBeatState
 	}
 
 	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Hurt Notes
-		//Dupe note remove
-		notes.forEachAlive(function(note:Note) {
-			if (daNote != note && daNote.mustPress && daNote.noteData == note.noteData && daNote.isSustainNote == note.isSustainNote && Math.abs(daNote.strumTime - note.strumTime) < 1)
-				invalidateNote(note);
-		});
+		// Dupe note remove: 反向扫描 + swap-remove 安全(尾部换位进来的元素已处理过)
+		var mi:Int = notes.length - 1;
+		while (mi >= 0)
+		{
+			var other:Note = notes.members[mi];
+			if (other != null && daNote != other && daNote.mustPress && daNote.noteData == other.noteData
+				&& daNote.isSustainNote == other.isSustainNote && Math.abs(daNote.strumTime - other.strumTime) < 1)
+				invalidateNote(other);
+			mi--;
+		}
 
 		noteMissCommon(daNote.noteData, daNote);
-		var result:Dynamic = callOnLuas('noteMiss', [notes.members.indexOf(daNote), daNote.noteData, daNote.noteType, daNote.isSustainNote]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('noteMiss', [daNote]);
+		if (!hasNoScripts())
+		{
+			var result:Dynamic = callOnLuas('noteMiss', [noteIndexFast(daNote), daNote.noteData, daNote.noteType, daNote.isSustainNote]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('noteMiss', [daNote]);
+		}
 	}
 
 	function noteMissPress(direction:Int = 1):Void //You pressed a key when there was no notes to press for this key
@@ -4014,8 +4041,11 @@ class PlayState extends MusicBeatState
 
 	function opponentNoteHit(note:Note):Void
 	{
-		var result:Dynamic = callOnLuas('opponentNoteHitPre', [notes.members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHitPre', [note]);
+		if (!hasNoScripts())
+		{
+			var result:Dynamic = callOnLuas('opponentNoteHitPre', [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHitPre', [note]);
+		}
 
 		if (songName != 'tutorial')
 			camZooming = true;
@@ -4048,7 +4078,12 @@ class PlayState extends MusicBeatState
 					if(curAnim == holdAnim || curAnim == holdAnim + '-loop') canPlay = false;
 				}
 
-				if(canPlay) char.playAnim(animToPlay, true);
+				var gateIdx:Int = (Std.int(Math.abs(note.noteData)) % 4) + ((char == gf) ? 4 : 0);
+				if (!_oppCharAnim[gateIdx])
+				{
+					_oppCharAnim[gateIdx] = true;
+					if(canPlay) char.playAnim(animToPlay, true);
+				}
 				char.holdTimer = 0;
 			}
 		}
@@ -4056,11 +4091,19 @@ class PlayState extends MusicBeatState
 		if(opponentVocals.length <= 0) vocals.volume = 1;
 		// 对手推条(玩法调整可开): 对手命中时反向扣血, 血量低于 0.1 就停手, 不会把玩家直接推死
 		if (health > 0.1 && ClientPrefs.getGameplaySetting('opponentpush') == true) health -= 0.023;
-		strumPlayAnim(true, Std.int(Math.abs(note.noteData)), Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
+		var oppLane:Int = Std.int(Math.abs(note.noteData)) % 4;
+		if (!_oppStrumConfirm[oppLane])
+		{
+			_oppStrumConfirm[oppLane] = true;
+			strumPlayAnim(true, oppLane, Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
+		}
 		note.hitByOpponent = true;
 		
-		var result:Dynamic = callOnLuas('opponentNoteHit', [notes.members.indexOf(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHit', [note]);
+		if (!hasNoScripts())
+		{
+			var result:Dynamic = callOnLuas('opponentNoteHit', [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHit', [note]);
+		}
 
 		if (!note.isSustainNote) invalidateNote(note);
 	}
@@ -4077,8 +4120,11 @@ class PlayState extends MusicBeatState
 		var leData:Int = Math.round(Math.abs(note.noteData));
 		var leType:String = note.noteType;
 
-		var result:Dynamic = callOnLuas('goodNoteHitPre', [notes.members.indexOf(note), leData, leType, isSus]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHitPre', [note]);
+		if (!hasNoScripts())
+		{
+			var result:Dynamic = callOnLuas('goodNoteHitPre', [noteIndexFast(note), leData, leType, isSus]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHitPre', [note]);
+		}
 
 		note.wasGoodHit = true;
 
@@ -4127,7 +4173,13 @@ class PlayState extends MusicBeatState
 					if(curAnim == holdAnim || curAnim == holdAnim + '-loop') canPlay = false;
 				}
 
-				if(canPlay) char.playAnim(playAnimName, true);
+				var gateIdx:Int = (Std.int(Math.abs(note.noteData)) % 4) + ((char == gf) ? 4 : 0);
+				// Botplay 密集命中时同轨只触发一次动画, 避免一帧几十次 animation.play 重置
+				if (!cpuControlled || !_botCharAnim[gateIdx])
+				{
+					if (cpuControlled) _botCharAnim[gateIdx] = true;
+					if(canPlay) char.playAnim(playAnimName, true);
+				}
 				char.holdTimer = 0;
 
 				if(note.noteType == 'Hey!') {
@@ -4145,7 +4197,15 @@ class PlayState extends MusicBeatState
 			var spr = playerStrums.members[note.noteData];
 			if(spr != null) spr.playAnim('confirm', true);
 		}
-		else strumPlayAnim(false, Std.int(Math.abs(note.noteData)), Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
+		else
+		{
+			var lane:Int = Std.int(Math.abs(note.noteData)) % 4;
+			if (!_botStrumConfirm[lane])
+			{
+				_botStrumConfirm[lane] = true;
+				strumPlayAnim(false, lane, Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
+			}
+		}
 		vocals.volume = 1;
 
 		if (!note.isSustainNote)
@@ -4157,8 +4217,11 @@ class PlayState extends MusicBeatState
 		if (guitarHeroSustains && note.isSustainNote) gainHealth = false;
 		if (gainHealth) health += note.hitHealth * healthGain;
 
-		var result:Dynamic = callOnLuas('goodNoteHit', [notes.members.indexOf(note), leData, leType, isSus]);
-		if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHit', [note]);
+		if (!hasNoScripts())
+		{
+			var result:Dynamic = callOnLuas('goodNoteHit', [noteIndexFast(note), leData, leType, isSus]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHit', [note]);
+		}
 
 		if(!note.isSustainNote) invalidateNote(note);
 	}
@@ -4177,9 +4240,241 @@ class PlayState extends MusicBeatState
 	}
 	#end
 
+	/** 脚本回调用: O(1) 取 Note 在 notes.members 的下标, 缓存失效时回退 indexOf 并自愈。 */
+	function noteIndexFast(note:Note):Int
+	{
+		if (note == null) return -1;
+		var m:Array<Note> = notes.members;
+		var idx:Int = note.memberIndex;
+		if (idx >= 0 && idx < m.length && m[idx] == note) return idx;
+		idx = m.indexOf(note);
+		if (idx >= 0) note.memberIndex = idx;
+		return idx;
+	}
+
+	/**
+	 * 每帧一个音符的更新(Seiun updateDaNote 移植):
+	 * 屏外剔除 → 每轨三角缓存定位 → Botplay/对手自动命中 → 长按裁剪 → 超期 miss/回收。
+	 * 命中/回收会 swap-remove 当前元素, 由外层 while 的 lenBefore/identity 补偿。
+	 */
+	function updateDaNote(daNote:Note, fakeCrochet:Float):Void
+	{
+		if (daNote == null || !daNote.alive) return;
+
+		// 屏外剔除: 先按时间距离判断, 避免为看不见的音符做三角函数/裁剪/判定准备。
+		// 已经过了 noteKillOffset 的必须继续走 miss/kill 路径。
+		if (daNote.copyX && daNote.copyY && !daNote.inEditor)
+		{
+			if (!(Conductor.songPosition > noteKillOffset + daNote.strumTime))
+			{
+				var __dt:Float = Conductor.songPosition - daNote.strumTime;
+				var __dist:Float = __dt * 0.45 * (songSpeed / playbackRate) * daNote.multSpeed;
+				if (__dist < 0) __dist = -__dist;
+				if (__dist > (daNote.mustPress ? _cullDistPlayer : _cullDistOpponent))
+				{
+					if (!daNote.culled)
+					{
+						daNote.culled = true;
+						daNote.visible = false;
+						daNote.active = false;
+					}
+					return;
+				}
+			}
+		}
+		if (daNote.culled)
+		{
+			daNote.culled = false;
+			daNote.visible = true;
+			daNote.active = true;
+		}
+
+		var strumGroup:FlxTypedGroup<StrumNote> = daNote.mustPress ? playerStrums : opponentStrums;
+		var strumIdx:Int = daNote.noteData;
+		var groupLen:Int = strumGroup.members.length;
+		if (groupLen <= 0) return;
+		if (strumIdx < 0 || strumIdx >= groupLen) strumIdx = Math.floor(Math.abs(strumIdx)) % groupLen;
+		var strum:StrumNote = strumGroup.members[strumIdx];
+		if (strum == null) return;
+
+		var cosArr:Array<Float> = daNote.mustPress ? _playerLaneCos : _oppLaneCos;
+		var sinArr:Array<Float> = daNote.mustPress ? _playerLaneSin : _oppLaneSin;
+		var cosDir:Null<Float> = (strumIdx < cosArr.length) ? cosArr[strumIdx] : null;
+		var sinDir:Null<Float> = (strumIdx < sinArr.length) ? sinArr[strumIdx] : null;
+		daNote.followStrumNote(strum, fakeCrochet, songSpeed / playbackRate, cosDir, sinDir);
+
+		// 屏幕外的音符不提交绘制(FlxGroup.draw 跳过 visible=false); 判定只用 strumTime。
+		daNote.visible = (daNote.y > -400 && daNote.y < FlxG.height + 400);
+
+		if (daNote.mustPress)
+		{
+			if (cpuControlled && !daNote.blockHit && daNote.canBeHit && (daNote.isSustainNote || daNote.strumTime <= Conductor.songPosition))
+			{
+				// Botplay 每帧命中预算: 一堆音符同时到期时下一帧继续, 不会一帧打几千次 goodNoteHit
+				if (_frameBotHits < BOTPLAY_HIT_BUDGET)
+				{
+					_frameBotHits++;
+					goodNoteHit(daNote);
+				}
+			}
+		}
+		else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
+		{
+			if (_frameOppHits < BOTPLAY_HIT_BUDGET)
+			{
+				_frameOppHits++;
+				opponentNoteHit(daNote);
+			}
+		}
+
+		// 命中可能已经回收了当前 Note(普通 tap/tails); 回收后的字段不能再读写。
+		if (!daNote.alive) return;
+
+		if (daNote.isSustainNote && strum.sustainReduce) daNote.clipToStrumNote(strum);
+
+		// Kill extremely late notes and cause misses
+		if (Conductor.songPosition - daNote.strumTime > noteKillOffset)
+		{
+			if (daNote.mustPress && !cpuControlled && !daNote.ignoreNote && !endingSong && (daNote.tooLate || !daNote.wasGoodHit))
+				noteMiss(daNote);
+
+			daNote.active = daNote.visible = false;
+			invalidateNote(daNote);
+		}
+	}
+
+	/** 每轨 cos/sin 只需每帧算一次, 30+ 条音符不再重复 Math.cos/sin。 */
+	function refreshLaneTrigCaches():Void
+	{
+		cacheLaneTrig(playerStrums, _playerLaneCos, _playerLaneSin);
+		cacheLaneTrig(opponentStrums, _oppLaneCos, _oppLaneSin);
+	}
+
+	static function cacheLaneTrig(group:FlxTypedGroup<StrumNote>, cosOut:Array<Float>, sinOut:Array<Float>):Void
+	{
+		var members:Array<StrumNote> = group.members;
+		var len:Int = members.length;
+		if (cosOut.length < len) cosOut.resize(len);
+		if (sinOut.length < len) sinOut.resize(len);
+		for (i in 0...len)
+		{
+			var st:StrumNote = members[i];
+			if (st == null) continue;
+			var rad:Float = st.direction * Math.PI / 180;
+			cosOut[i] = Math.cos(rad);
+			sinOut[i] = Math.sin(rad);
+		}
+	}
+
+	function resetBotGateArrays():Void
+	{
+		for (i in 0..._botCharAnim.length) _botCharAnim[i] = false;
+		for (i in 0..._oppCharAnim.length) _oppCharAnim[i] = false;
+		for (i in 0..._botStrumConfirm.length) _botStrumConfirm[i] = false;
+		for (i in 0..._oppStrumConfirm.length) _oppStrumConfirm[i] = false;
+	}
+
+	/**
+	 * 按真实受体几何/镜头缩放计算两侧屏外剔除距离, 并推导可见物化视野(ms)。
+	 * 每帧一次即可; 比固定 FlxG.height+500 更紧, 低滚动速度/高节奏谱面不至于提前生成海量 Not
+	 * 帧量化越界由随帧时间/滚动速度增大的 margin 兜底。
+	 */
+	function refreshNoteCullRanges(elapsed:Float):Void
+	{
+		var zoom:Float = (camHUD != null && camHUD.zoom > 0 && camHUD.zoom < 32) ? camHUD.zoom : 1;
+		var viewTop:Float = (camHUD != null) ? camHUD.scroll.y : 0;
+		var viewBottom:Float = viewTop + FlxG.height / zoom;
+		var speedForPos:Float = songSpeed / Math.max(0.0001, playbackRate);
+		var quantizeMs:Float = Math.max(120.0, elapsed * 1000 * 1.5);
+		var cullMargin:Float = 140 + 0.45 * speedForPos * quantizeMs;
+		_cullDistPlayer = noteCullDistFor(playerStrums, viewTop, viewBottom, cullMargin);
+		_cullDistOpponent = noteCullDistFor(opponentStrums, viewTop, viewBottom, cullMargin);
+
+		var cullMin:Float = Math.min(_cullDistPlayer, _cullDistOpponent);
+		var speedFactor:Float = 0.45 * speedForPos;
+		if (speedFactor <= 0.0001) speedFactor = 0.45;
+		_visHorizonMs = Math.min(spawnTime * playbackRate, Math.max(120.0, (cullMin + cullMargin) / speedFactor));
+	}
+
+	static function noteCullDistFor(group:FlxTypedGroup<StrumNote>, viewTop:Float, viewBottom:Float, margin:Float):Float
+	{
+		var minY:Float = 1e9;
+		var maxY:Float = -1e9;
+		var members:Array<StrumNote> = group.members;
+		for (i in 0...members.length)
+		{
+			var st:StrumNote = members[i];
+			if (st == null) continue;
+			if (st.y < minY) minY = st.y;
+			if (st.y > maxY) maxY = st.y;
+		}
+		if (minY > maxY) return 2200; // 受体尚未就绪: 保守默认值
+
+		var below:Float = viewBottom - maxY + margin;
+		var above:Float = minY - viewTop + margin;
+		var dist:Float = (below > above) ? below : above;
+		var s0:StrumNote = members.length > 0 ? members[0] : null;
+		var sinY:Float = (s0 == null) ? 1 : Math.abs(Math.sin(s0.direction * Math.PI / 180));
+		return (sinY < 0.35) ? 1e12 : dist / sinY;
+	}
+
+	/** Seiun 绘制顺序: sustain 先画(在 tap 下面), 再按 y 排序(靠近判定线在上)。 */
+	public static function noteDrawOrder(order:Int, a:Note, b:Note):Int
+	{
+		final la:Bool = a.isSustainNote;
+		final lb:Bool = b.isSustainNote;
+		if (la != lb) return la ? -1 : 1;
+		return FlxSort.byY(order, a, b);
+	}
+
+	/**
+	 * 只排当前存活且可见的音符(Seiun fasterNoteSort): 隐藏/被剔除的音符不参与排序,
+	 * 排序结果只写回它们原来占的下标槽位, 稳定后仍保持"存活音符之间按层次排列"。
+	 */
+	function fasterNoteSort(order:Int):Void
+	{
+		_noteSortRange = 0;
+		var members:Array<Note> = notes.members;
+		var len:Int = notes.length;
+		for (i in 0...len)
+		{
+			var n:Note = members[i];
+			if (n != null && n.exists && n.visible)
+			{
+				if (_noteSortArr.length <= _noteSortRange) _noteSortArr.push(n);
+				else _noteSortArr[_noteSortRange] = n;
+				if (_noteSortIdx.length <= _noteSortRange) _noteSortIdx.push(i);
+				else _noteSortIdx[_noteSortRange] = i;
+				_noteSortRange++;
+			}
+		}
+
+		if (_noteSortArr.length > _noteSortRange)
+		{
+			_noteSortArr.resize(_noteSortRange);
+			_noteSortIdx.resize(_noteSortRange);
+		}
+
+		if (_noteSortRange > 1)
+		{
+			if (_cmpNoteY == null)
+				_cmpNoteY = function(a:Note, b:Note):Int {
+					return noteDrawOrder(ClientPrefs.data.downScroll ? FlxSort.ASCENDING : FlxSort.DESCENDING, a, b);
+				};
+			_noteSortArr.sort(_cmpNoteY);
+			for (k in 0..._noteSortRange)
+			{
+				var slot:Int = _noteSortIdx[k];
+				var n:Note = _noteSortArr[k];
+				members[slot] = n;
+				n.memberIndex = slot;
+			}
+		}
+	}
+
 	public function invalidateNote(note:Note):Void {
 		note.kill();
-		notes.remove(note, true);
+		notes.removeFast(note);
 		note.recycle();	// C1: 回收进对象池(替代 destroy, 免每音符堆分配)
 	}
 
@@ -4220,7 +4515,7 @@ class PlayState extends MusicBeatState
 				var daNote:Note = notes.members[0];
 				daNote.active = false;
 				daNote.visible = false;
-				notes.remove(daNote, true);
+				notes.removeFast(daNote);
 				daNote.recycle();
 			}
 		}
@@ -4319,9 +4614,6 @@ class PlayState extends MusicBeatState
 			//trace('BEAT HIT: ' + curBeat + ', LAST HIT: ' + lastBeatHit);
 			return;
 		}
-
-		if (generatedMusic)
-			notes.sort(FlxSort.byY, ClientPrefs.data.downScroll ? FlxSort.ASCENDING : FlxSort.DESCENDING);
 
 		// 图标挤压: 每拍按各自血量起振(玩家/对手互补档位; miss 静止期间跳过; 原版 beat 弹跳已替代)
 		if (!iconIsMissed) { startIconSquashByHp(0); startIconSquashByHp(1); }

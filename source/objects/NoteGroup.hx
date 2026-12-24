@@ -24,6 +24,61 @@ class NoteGroup extends FlxTypedGroup<Note>
 		super(maxSize);
 	}
 
+	/**
+	 * O(1) 追加: 核心物化路径里每个 Note 都是新从对象池取的, 不可能重复;
+	 * 标准 FlxGroup.add 的 members.indexOf 去重扫描 + getFirstNull 在数千存活音符时是主要 CPU 开销。
+	 * 直接 push 并维护 length/memberIndex, 与 FlxGroup.update/draw 的语义一致。
+	 */
+	@:privateAccess
+	public function addFast(note:Note):Void
+	{
+		if (note == null) return;
+		members.push(note);
+		length = members.length;
+		note.memberIndex = length - 1;
+	}
+
+	/**
+	 * O(1) swap-remove: 用尾部元素填补当前槽位后 pop, 不再 indexOf + splice。
+	 * 音符绘制顺序每帧都会由 PlayState 的 fasterNoteSort 重排, 所以尾部换位不影响观感;
+	 * 被换位的 Note.memberIndex 同步修正, 脚本下标走 noteIndexFast 缓存。
+	 */
+	@:privateAccess
+	public function removeFast(note:Note):Bool
+	{
+		if (note == null) return false;
+		var idx:Int = note.memberIndex;
+		if (idx < 0 || idx >= length || members[idx] != note)
+		{
+			idx = members.indexOf(note);
+			if (idx < 0) return false;
+		}
+
+		var lastIdx:Int = length - 1;
+		var last:Note = members[lastIdx];
+		note.memberIndex = -1;
+		members.pop();
+		length = lastIdx;
+		if (idx != lastIdx)
+		{
+			members[idx] = last;
+			if (last != null) last.memberIndex = idx;
+		}
+		return true;
+	}
+
+	/** 排序后重建 memberIndex 缓存(一次 O(n) 扫描)。 */
+	public function rebuildMemberIndexes():Void
+	{
+		var m:Array<Note> = members;
+		var len:Int = length;
+		for (i in 0...len)
+		{
+			var n:Note = m[i];
+			if (n != null) n.memberIndex = i;
+		}
+	}
+
 	override public function draw():Void
 	{
 		var oldDefaultCameras:Array<FlxCamera> = FlxCamera._defaultCameras;

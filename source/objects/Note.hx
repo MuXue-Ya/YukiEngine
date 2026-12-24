@@ -8,9 +8,15 @@ import shaders.RGBPalette.RGBShaderReference;
 
 import objects.StrumNote;
 
+import flixel.FlxG;
+import flixel.graphics.frames.FlxFrame.FlxFrameAngle;
+import flixel.graphics.frames.FlxFrame.FlxFrameType;
+import flixel.math.FlxMatrix;
 import flixel.math.FlxRect;
+import openfl.geom.ColorTransform;
 
 using StringTools;
+using flixel.util.FlxColorTransformUtil;
 
 typedef EventNote = {
 	strumTime:Float,
@@ -57,6 +63,13 @@ class Note extends FlxSprite
 	public var nextNote:Note;
 
 	public var spawned:Bool = false;
+	// ===== Seiun 式音符运行期优化字段 =====
+	// memberIndex: 在 notes.members 里的下标缓存(脚本回调不再 O(n) indexOf)
+	// activeIdx: 在存活紧凑列表里的下标(swap-remove O(1) 维护)
+	// culled: 当前因屏外剔除而暂停 active/visible
+	public var memberIndex:Int = -1;
+	public var activeIdx:Int = -1;
+	public var culled:Bool = false;
 
 	public var tail:Array<Note> = []; // for sustains
 	public var parent:Note;
@@ -220,7 +233,7 @@ class Note extends FlxSprite
 	// 命中/漏接后又 destroy(); 一首歌上千次 new/destroy → hxcpp 堆分配与 GC 停顿(全局停顿会连音频线程一起冻)。
 	// 现在命中改为回收复用, 只重置状态并把引用指回共享调色板。
 	public static var pool:Array<Note> = [];
-	static inline var POOL_MAX:Int = 256;	// 峰值同屏音符量级, 超出则真实销毁
+	static inline var POOL_MAX:Int = 2048;	// 峰值同屏音符量级(密集谱面), 超出则真实销毁
 	var inPool:Bool = false;	// 防双回收: 同一对象被 push 两次会让两个音符共用同一实例
 	public static var createdCount:Int = 0;	// 诊断: 真正 new 出来的音符数
 	public static var reusedCount:Int = 0;	// 诊断: 从池里复用的次数
@@ -229,6 +242,8 @@ class Note extends FlxSprite
 	{
 		createdCount = 0;
 		reusedCount = 0;
+		// 每首歌重建图集帧序列缓存, 防止换歌/换 mod 皮肤后复用旧图集的帧号
+		if (noteAnimFrames != null) noteAnimFrames.clear();
 	}
 
 	public static function obtain(strumTime:Float, noteData:Int, ?prevNote:Note, ?sustainNote:Bool = false, ?inEditor:Bool = false, ?createdFrom:Dynamic = null):Note
@@ -260,6 +275,9 @@ class Note extends FlxSprite
 		if (inPool) return;
 		inPool = true;
 
+		memberIndex = -1;
+		activeIdx = -1;
+		culled = false;
 		kill();
 		active = false;
 		visible = false;
@@ -286,6 +304,9 @@ class Note extends FlxSprite
 		inPool = false;
 		active = true;
 		visible = true;
+		memberIndex = -1;
+		activeIdx = -1;
+		culled = false;
 		alpha = 1;
 		// 注意顺序: multSpeed 的 setter 会经 resizeByRatio 改 scale.y, 必须先于 scale 复位
 		multSpeed = 1;
@@ -481,6 +502,9 @@ class Note extends FlxSprite
 
 	var _lastNoteOffX:Float = 0;
 	static var _lastValidChecked:String; //optimization
+	// Seiun 图集帧序列缓存: 复用 Note 时不重复扫描整张图集前缀, 只 add 已缓存的帧序号
+	static var noteAnimFrames:Map<String, Array<Int>> = new Map<String, Array<Int>>();
+	var _animCacheKey:String = '';
 	public var originalHeight:Float = 6;
 	public var correctionOffset:Float = 0; //dont mess with this
 	public function reloadNote(texture:String = '', postfix:String = '') {
@@ -512,6 +536,7 @@ class Note extends FlxSprite
 		else skinPostfix = '';
 
 		if(PlayState.isPixelStage) {
+			_animCacheKey = skinPixel + skinPostfix + '::p' + (isSustainNote ? '::s' : '::n');
 			if(isSustainNote) {
 				var graphic = Paths.image('pixelUI/' + skinPixel + 'ENDS' + skinPostfix);
 				loadGraphic(graphic, true, Math.floor(graphic.width / 4), Math.floor(graphic.height / 2));
@@ -531,6 +556,7 @@ class Note extends FlxSprite
 			}
 		} else {
 			frames = Paths.getSparrowAtlas(skin);
+			_animCacheKey = skin + '::t' + (isSustainNote ? '::s' : '::n');
 			loadNoteAnims();
 			if(!isSustainNote)
 			{
@@ -538,7 +564,6 @@ class Note extends FlxSprite
 				centerOrigin();
 			}
 		}
-
 		if(isSustainNote) {
 			scale.y = lastScaleY;
 		}
@@ -559,11 +584,11 @@ class Note extends FlxSprite
 	function loadNoteAnims() {
 		if (isSustainNote)
 		{
-			attemptToAddAnimationByPrefix('purpleholdend', 'pruple end hold', 24, true); // this fixes some retarded typo from the original note .FLA
-			animation.addByPrefix(colArray[noteData] + 'holdend', colArray[noteData] + ' hold end', 24, true);
-			animation.addByPrefix(colArray[noteData] + 'hold', colArray[noteData] + ' hold piece', 24, true);
+			addCachedAnimByPrefix('purpleholdend', 'pruple end hold', 24, true); // this fixes some retarded typo from the original note .FLA
+			addCachedAnimByPrefix(colArray[noteData] + 'holdend', colArray[noteData] + ' hold end', 24, true);
+			addCachedAnimByPrefix(colArray[noteData] + 'hold', colArray[noteData] + ' hold piece', 24, true);
 		}
-		else animation.addByPrefix(colArray[noteData] + 'Scroll', colArray[noteData] + '0');
+		else addCachedAnimByPrefix(colArray[noteData] + 'Scroll', colArray[noteData] + '0', 30, true);
 
 		setGraphicSize(Std.int(width * 0.7));
 		updateHitbox();
@@ -572,19 +597,39 @@ class Note extends FlxSprite
 	function loadPixelNoteAnims() {
 		if(isSustainNote)
 		{
-			animation.add(colArray[noteData] + 'holdend', [noteData + 4], 24, true);
-			animation.add(colArray[noteData] + 'hold', [noteData], 24, true);
-		} else animation.add(colArray[noteData] + 'Scroll', [noteData + 4], 24, true);
+			addCachedPixelAnim(colArray[noteData] + 'holdend', [noteData + 4], 24, true);
+			addCachedPixelAnim(colArray[noteData] + 'hold', [noteData], 24, true);
+		} else addCachedPixelAnim(colArray[noteData] + 'Scroll', [noteData + 4], 24, true);
 	}
 
-	function attemptToAddAnimationByPrefix(name:String, prefix:String, framerate:Float = 24, doLoop:Bool = true)
+	inline function addCachedAnimByPrefix(name:String, prefix:String, frameRate:Float = 24, doLoop:Bool = true):Void
 	{
-		var animFrames = [];
-		@:privateAccess
-		animation.findByPrefix(animFrames, prefix); // adds valid frames to animFrames
-		if(animFrames.length < 1) return;
+		var key:String = (_animCacheKey != null ? _animCacheKey : '') + '::' + name;
+		var cached:Array<Int> = noteAnimFrames.get(key);
+		if (cached == null)
+		{
+			animation.addByPrefix(name, prefix, frameRate, doLoop);
+			var anim = animation.getByName(name);
+			if (anim != null)
+			{
+				cached = anim.frames.copy();
+				noteAnimFrames.set(key, cached);
+			}
+			return;
+		}
+		animation.add(name, cached, frameRate, doLoop);
+	}
 
-		animation.addByPrefix(name, prefix, framerate, doLoop);
+	inline function addCachedPixelAnim(name:String, pixelFrames:Array<Int>, frameRate:Float = 24, doLoop:Bool = true):Void
+	{
+		var key:String = (_animCacheKey != null ? _animCacheKey : '') + '::pix::' + name;
+		var cached:Array<Int> = noteAnimFrames.get(key);
+		if (cached == null)
+		{
+			cached = pixelFrames.copy();
+			noteAnimFrames.set(key, cached);
+		}
+		animation.add(name, cached, frameRate, doLoop);
 	}
 
 	override function update(elapsed:Float)
@@ -621,7 +666,7 @@ class Note extends FlxSprite
 		_lastValidChecked = '';
 	}
 
-	public function followStrumNote(myStrum:StrumNote, fakeCrochet:Float, songSpeed:Float = 1)
+	public function followStrumNote(myStrum:StrumNote, fakeCrochet:Float, songSpeed:Float = 1, ?cosDir:Null<Float>, ?sinDir:Null<Float>)
 	{
 		var strumX:Float = myStrum.x;
 		var strumY:Float = myStrum.y;
@@ -633,6 +678,8 @@ class Note extends FlxSprite
 		if (!myStrum.downScroll) distance *= -1;
 
 		var angleDir = strumDirection * Math.PI / 180;
+		var dirCos:Float = (cosDir != null) ? cosDir : Math.cos(angleDir);
+		var dirSin:Float = (sinDir != null) ? sinDir : Math.sin(angleDir);
 		if (copyAngle)
 			angle = strumDirection - 90 + strumAngle + offsetAngle;
 
@@ -640,11 +687,11 @@ class Note extends FlxSprite
 			alpha = strumAlpha * multAlpha;
 
 		if(copyX)
-			x = strumX + offsetX + Math.cos(angleDir) * distance;
+			x = strumX + offsetX + dirCos * distance;
 
 		if(copyY)
 		{
-			y = strumY + offsetY + correctionOffset + Math.sin(angleDir) * distance;
+			y = strumY + offsetY + correctionOffset + dirSin * distance;
 			if(myStrum.downScroll && isSustainNote)
 			{
 				if(PlayState.isPixelStage)
@@ -654,6 +701,62 @@ class Note extends FlxSprite
 				y -= (frameHeight * scale.y) - (Note.swagWidth / 2);
 			}
 		}
+	}
+
+	// ===== Seiun 快速绘制: 普通 tap 直接按矩阵入当前 QuadBatch =====
+	// 原 FlxSprite.draw 会逐相机做 isOnScreen(构造矩形/变换)、走 drawComplex 的
+	// prepareMatrix/translate/scale/rotate 全流程。这里把"无旋转、等比缩放、
+	// 单相机、无裁剪/翻转"的常见音符直接算最终矩阵, 跳过中间的查表与对象方法。
+	static var _fastDrawMatrix:FlxMatrix = new FlxMatrix();
+
+	override function draw():Void
+	{
+		if (FlxG.renderTile && !pixelPerfectPosition && cameras != null && cameras.length == 1
+			&& !isPixelPerfectRender(cameras[0])
+			&& alpha > 0 && angle == 0 && scale.x == scale.y && scale.x != 0
+			&& !isSustainNote && sustainLength <= 0 && clipRect == null
+			&& !flipX && !flipY && blend == null)
+		{
+			@:privateAccess
+			{
+				checkEmptyFrame();
+				if (alpha > 0 && _frame != null && _frame.type != FlxFrameType.EMPTY && frames != null
+					&& _frame.angle == FlxFrameAngle.ANGLE_0 && !_frame.flipX && !_frame.flipY
+					&& (animation.curAnim == null || (!animation.curAnim.flipX && !animation.curAnim.flipY)))
+				{
+					if (dirty)
+						calcFrame(useFramePixels);
+
+					final cam:FlxCamera = cameras[0];
+					if (cam.visible && cam.exists)
+					{
+						final s:Float = scale.x;
+						final sx:Float = x - cam.scroll.x * scrollFactor.x - offset.x;
+						final sy:Float = y - cam.scroll.y * scrollFactor.y - offset.y;
+						// 与 drawComplex(angle=0 无翻转) 的矩阵结果一致
+						final dx:Float = sx + origin.x * (1 - s);
+						final dy:Float = sy + origin.y * (1 - s);
+						if (dx + width > cam.viewOffsetX && dx < cam.viewOffsetWidth
+							&& dy + height > cam.viewOffsetY && dy < cam.viewOffsetHeight)
+						{
+							_fastDrawMatrix.identity();
+							_fastDrawMatrix.scale(s, s);
+							_fastDrawMatrix.translate(dx + _frame.offset.x * s, dy + _frame.offset.y * s);
+
+							final ct:ColorTransform = colorTransform;
+							final isColored:Bool = (ct != null && ct.hasRGBMultipliers());
+							final hasOffsets:Bool = (ct != null && ct.hasRGBAOffsets());
+							// Yuki 的箭头始终挂 lane 共享 RGB 着色器, 这里把 shader 一并传入批次;
+							// NoteGroup 按轨分组后同一轨道的 shader 相同, 仍可连续合批。
+							final item = cam.startQuadBatch(_frame.parent, isColored, hasOffsets, blend, antialiasing, shader);
+							if (item != null) item.addQuad(_frame, _fastDrawMatrix, ct);
+						}
+					}
+					return;
+				}
+			}
+		}
+		super.draw();
 	}
 
 	public function clipToStrumNote(myStrum:StrumNote)
