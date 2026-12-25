@@ -735,6 +735,33 @@ class PlayState extends MusicBeatState
 					makeChartNote(chartIdx);
 					chartIdx++;
 				}
+				// 旧式路径一次性建完头，不会经过正常窗口化生成循环的 pendingHoldNote 续建。
+				// makeChartNote 每遇到一个长按都会覆盖全局 pendingHoldNote，不在这里补尾的话，
+				// 除最后一个长按外其余长按都只剩头、没有尾巴。
+				var legacyHeads:Array<Note> = unspawnNotes.copy();
+				for (head in legacyHeads)
+				{
+					if (head == null || head.sustainLength <= 0) continue;
+					var floorSus:Int = Math.floor(head.sustainLength / chartStepCrochet);
+					if (floorSus <= 0) continue;
+					var totalPieces:Int = floorSus + 1;
+					if (totalPieces > SUSTAIN_MAX_PIECES) totalPieces = SUSTAIN_MAX_PIECES;
+					pendingHoldNote = head;
+					// head.strumTime 已经加过 noteOffset；尾段必须用谱面原始时间，避免偏移叠加。
+					pendingHoldTime = head.strumTime - ClientPrefs.data.noteOffset;
+					pendingHoldData = head.noteData;
+					pendingHoldTotal = totalPieces - 1;
+					pendingHoldNext = 0;
+					while (pendingHoldNext <= pendingHoldTotal)
+					{
+						makeChartSustain(pendingHoldNext);
+						pendingHoldNext++;
+					}
+					pendingHoldNote = null;
+				}
+				pendingHoldNote = null;
+				pendingHoldTotal = 0;
+				pendingHoldNext = 0;
 				unspawnNotes.sort(sortByTime);
 			}
 		}
