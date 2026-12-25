@@ -177,6 +177,7 @@ class PlayState extends MusicBeatState
 	public var chartStepCrochet:Float = 0;	// 构建期快照: sustain 间距不随中途 BPM/rate 变化(对齐原版全量生成)
 	public static inline var CHART_SPAWN_WINDOW:Float = 8000;	// 预生成窗口(ms), 覆盖 playbackRate/multSpeed 最坏情况
 	public static inline var CHART_REFILL_CAP:Int = 256;	// 每帧最多实例化的谱面行数(移植 Seiun 物化预算思路; 极端谱面由超期跳过保底)
+	public static inline var CHART_SKIP_BUDGET:Int = 4096;	// 每帧最多跳过的超期数据行数
 	public static inline var CHART_OVERDUE_MS:Float = 2000;	// 落后超过 2 秒的数据行直接跳过(不物化/不入组)
 	public static inline var NOTE_SPAWN_BUDGET:Int = 256;	// 每帧最多从 unspawnNotes 搬进 notes 的音符数(Seiun spawn budget)
 	public var noteLimit:Int = 2000;	// 同时存活的音符上限(Seiun noteLimit; 0=不限)
@@ -192,6 +193,8 @@ class PlayState extends MusicBeatState
 	// ===== Seiun 式箭头运行期优化 =====
 	var _frameBotHits:Int = 0;
 	var _frameOppHits:Int = 0;
+	var _fpsBudgetScale:Float = 1;	// 帧率下降时把每帧预算折算回目标帧率下的每秒吞吐
+	var _frameHitBudget:Int = BOTPLAY_HIT_BUDGET;
 	var _playerLaneCos:Array<Float> = [];
 	var _playerLaneSin:Array<Float> = [];
 	var _oppLaneCos:Array<Float> = [];
@@ -2209,6 +2212,16 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float)
 	{
+		// 录屏/掉帧会让 update 频率下降。谱面物化、入组和 botplay 命中预算原本是每帧固定值，
+		// 帧率一低，每秒能处理的量也跟着缩水，密集段会因超期跳过而整段丢箭头。
+		// 这里按"配置帧率"折算预算，低帧率时保持每秒吞吐；上限 3 防止一帧卡顿后补料过猛。
+		var __targetFps:Float = (FlxG.updateFramerate > 0) ? FlxG.updateFramerate : 60;
+		var __budgetScale:Float = elapsed * __targetFps;
+		if (__budgetScale < 1) __budgetScale = 1;
+		else if (__budgetScale > 3) __budgetScale = 3;
+		_fpsBudgetScale = __budgetScale;
+		_frameHitBudget = Std.int(Math.ceil(BOTPLAY_HIT_BUDGET * __budgetScale));
+
 		if(!inCutscene && !paused && !freezeCamera) {
 			FlxG.camera.followLerp = 2.4 * cameraSpeed * playbackRate;
 			if(!startingSong && !endingSong && boyfriend.getAnimationName().startsWith('idle')) {
@@ -2420,11 +2433,13 @@ class PlayState extends MusicBeatState
 			if (__preTime < 500) __preTime = 500;
 			var __filled:Int = 0;
 			var __skipped:Int = 0;
+			var __refillCap:Int = Std.int(Math.ceil(CHART_REFILL_CAP * _fpsBudgetScale));
+			var __skipCap:Int = Std.int(Math.ceil(CHART_SKIP_BUDGET * _fpsBudgetScale));
 
 			// 先续建上一行未完成的长按 sustain 链(每帧最多 CHART_REFILL_CAP 段)
 			if (pendingHoldNote != null)
 			{
-				while (pendingHoldNext <= pendingHoldTotal && __filled < CHART_REFILL_CAP)
+				while (pendingHoldNext <= pendingHoldTotal && __filled < __refillCap)
 				{
 					makeChartSustain(pendingHoldNext);
 					pendingHoldNext++;
@@ -2456,14 +2471,14 @@ class PlayState extends MusicBeatState
 						// 生成器落后/极端谱面: 这行已经不可能正常打, 数据层直接跳过(不 new Note, 不排序, 不入组)
 						chartIdx++;
 						__skipped++;
-						if (__skipped >= 4096) break;	// 每帧跳过上限, 防一次性扫 40 万行
+						if (__skipped >= __skipCap) break;	// 每帧跳过上限, 防一次性扫 40 万行
 						continue;
 					}
 					if (__t - Conductor.songPosition >= __preTime) break;
 					makeChartNote(chartIdx);
 					chartIdx++;
 					__filled++;
-					if (pendingHoldNote != null || __filled >= CHART_REFILL_CAP) break;
+					if (pendingHoldNote != null || __filled >= __refillCap) break;
 				}
 			}
 			// 批量生成后按时间排序: sustain 链 piece 会跨越后续行的本体时间
@@ -2499,9 +2514,10 @@ class PlayState extends MusicBeatState
 			if (_visHorizonMs > 0 && __time > _visHorizonMs) __time = _visHorizonMs;
 
 			var __spawned:Int = 0;
+			var __spawnCap:Int = Std.int(Math.ceil(NOTE_SPAWN_BUDGET * _fpsBudgetScale));
 			while (unspawnNotes.length > 0
 				&& unspawnNotes[0].strumTime - Conductor.songPosition < __time
-				&& __spawned < NOTE_SPAWN_BUDGET
+				&& __spawned < __spawnCap
 				&& notes.length < noteLimit)
 			{
 				var dunceNote:Note = unspawnNotes[0];
@@ -4464,18 +4480,6 @@ class PlayState extends MusicBeatState
 
 		// 屏幕外的音符不提交绘制(FlxGroup.draw 跳过 visible=false); 判定只用 strumTime。
 		daNote.visible = (daNote.y > -400 && daNote.y < FlxG.height + 400);
-		// Botplay 下越过受体上沿的普通箭头不提交绘制: 密集谱里未及时结算的音符不能冲到受体上方。
-		if (cpuControlled && !daNote.isSustainNote)
-		{
-			if (strum.downScroll)
-			{
-				if (daNote.y > strum.y) daNote.visible = false;
-			}
-			else if (daNote.y < strum.y)
-			{
-				daNote.visible = false;
-			}
-		}
 
 		if (daNote.mustPress)
 		{
@@ -4487,7 +4491,7 @@ class PlayState extends MusicBeatState
 					if (daNote.canBeHit && (daNote.isSustainNote || __due))
 					{
 						// Botplay 每帧命中预算: 一堆音符同时到期时下一帧继续, 不会一帧打几千次 goodNoteHit
-						if (_frameBotHits < BOTPLAY_HIT_BUDGET)
+						if (_frameBotHits < _frameHitBudget)
 						{
 							_frameBotHits++;
 							goodNoteHit(daNote);
@@ -4509,10 +4513,16 @@ class PlayState extends MusicBeatState
 		}
 		else if (daNote.wasGoodHit && !daNote.hitByOpponent && !daNote.ignoreNote)
 		{
-			if (_frameOppHits < BOTPLAY_HIT_BUDGET)
+			if (_frameOppHits < _frameHitBudget)
 			{
 				_frameOppHits++;
 				opponentNoteHit(daNote);
+			}
+			else if (daNote.strumTime <= Conductor.songPosition)
+			{
+				// 对手侧预算不够时不把过期箭头留在受体上方; tap 直接回收, 长按段交给下面的裁剪/超期回收。
+				daNote.hitByOpponent = true;
+				if (!daNote.isSustainNote) invalidateNote(daNote);
 			}
 		}
 
