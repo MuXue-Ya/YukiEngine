@@ -481,8 +481,6 @@ class OptionsState extends MusicBeatState
 		option.onChange = onChangeFrameCompensation;
 		addOption(option);
 
-		addOption(option);
-
 		#if !html5
 		var option:Option = new Option('帧率上限', "顾名思义，不用多说了吧。", 'framerate', 'int');
 		addOption(option);
