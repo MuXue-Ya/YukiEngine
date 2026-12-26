@@ -106,6 +106,14 @@ class PlayState extends MusicBeatState
 	public var hscriptArray:Array<HScript> = [];
 	public var instancesExclude:Array<String> = [];
 	#end
+	// RecalculateRating 的 Lua/HScript 变量写入缓存: 数值/字符串没变就不重复跨边界写
+	var _syncScore:Dynamic = null;
+	var _syncMisses:Dynamic = null;
+	var _syncHits:Dynamic = null;
+	var _syncCombo:Dynamic = null;
+	var _syncRating:Dynamic = null;
+	var _syncRatingName:Dynamic = null;
+	var _syncRatingFC:Dynamic = null;
 
 	#if LUA_ALLOWED
 	public var modchartTweens:Map<String, FlxTween> = new Map<String, FlxTween>();
@@ -1400,6 +1408,7 @@ class PlayState extends MusicBeatState
 	var scoreTxtPending:String = '';
 	var scoreTxtDirty:Bool = false;
 	var scoreTxtCooldown:Float = 0;
+	var _dupeScratch:Array<Note> = [];
 	// B9: 时间文本按秒缓存 —— 秒数没变就不重拼 formatTime
 	var lastTimeSec:Int = -9999;
 
@@ -1417,15 +1426,6 @@ class PlayState extends MusicBeatState
 	public function updateScoreText():Void
 	{
 		if (scoreTxt == null) return;
-		var str:String = CoolUtil.ratingText(ratingName);
-		if(totalPlayed != 0)
-		{
-			var percent:Float = CoolUtil.floorDecimal(ratingPercent * 100, 2);
-			str += ' (${percent}%) - ${CoolUtil.ratingText(ratingFC)}';
-		}
-		scoreTxtPending = '得分: ${songScore}'
-		+ (!instakillOnMiss ? ' | 失误: ${songMisses}' : "")
-		+ ' | 评价: ${str}\n';
 		scoreTxtDirty = true;
 		scoreTxtCooldown = 0;
 		flushScoreText(0.2);
@@ -1437,20 +1437,9 @@ class PlayState extends MusicBeatState
 		if (ret == LuaUtils.Function_Stop)
 			return;
 
-		var str:String = CoolUtil.ratingText(ratingName);
-		if(totalPlayed != 0)
-		{
-			var percent:Float = CoolUtil.floorDecimal(ratingPercent * 100, 2);
-			str += ' (${percent}%) - ${CoolUtil.ratingText(ratingFC)}';
-		}
-
-		var tempScore:String = '得分: ${songScore}'
-		+ (!instakillOnMiss ? ' | 失误: ${songMisses}' : "")
-		+ ' | 评价: ${str}';
 		// "tempScore" variable is used to prevent another memory leak, just in case
 		// "\n" here prevents the text from being cut off by beat zooms
-		// A7: 先挂起, 由 update() 限频落盘(见 flushScoreText)
-		scoreTxtPending = '${tempScore}\n';
+		// A7: 只置脏标记, 由 update() 限频拼串并落盘(见 flushScoreText)
 		scoreTxtDirty = true;
 
 		if (!miss && !cpuControlled)
@@ -1459,7 +1448,7 @@ class PlayState extends MusicBeatState
 		callOnScripts('onUpdateScore', [miss]);
 	}
 
-	// A7: 由 update() 每帧调用, 限频把挂起的评分文本写出去
+	// A7: 由 update() 每帧调用, 限频把挂起的评分文本写出去(连打时最多 80ms 拼一次字符串)
 	function flushScoreText(elapsed:Float):Void
 	{
 		if (!scoreTxtDirty) return;
@@ -1467,7 +1456,15 @@ class PlayState extends MusicBeatState
 		if (scoreTxtCooldown > 0) return;
 		scoreTxtCooldown = 0.08;
 		scoreTxtDirty = false;
-		scoreTxt.text = scoreTxtPending;
+		var str:String = CoolUtil.ratingText(ratingName);
+		if (totalPlayed != 0)
+		{
+			var percent:Float = CoolUtil.floorDecimal(ratingPercent * 100, 2);
+			str += ' (${percent}%) - ${CoolUtil.ratingText(ratingFC)}';
+		}
+		scoreTxt.text = '得分: ${songScore}'
+			+ (!instakillOnMiss ? ' | 失误: ${songMisses}' : "")
+			+ ' | 评价: ${str}\n';
 	}
 
 	public dynamic function fullComboFunction()
@@ -3457,6 +3454,8 @@ class PlayState extends MusicBeatState
 	var popupExpireAt:Float = 0;
 	var popupActive:Bool = false;
 	var popupTimeoutMs:Float = 600;	// 停手多久开始淡出(可调 400-1000)
+	var popupLastBopTime:Float = -1000;	// 上次重播评价/连击 Q 弹的歌曲时间(ms)
+	var popupComboDigitsScratch:Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
 	function initPopupSprites():Void
 	{
@@ -3573,6 +3572,8 @@ class PlayState extends MusicBeatState
 
 		// ---- 评价图: 只有图片变化时才 loadGraphic / 重算尺寸 ----
 		var ratingKey:String = uiPrefix + (displayOnly ? _botPopupImage : daRating.image) + uiSuffix;
+		// 评价图切换时旧 Tween 必须取消; 其余高频命中只更新位置/透明度, 不重复 cancel
+		var ratingChanged:Bool = (popupRatingKey != ratingKey);
 		if (popupRatingKey != ratingKey)
 		{
 			killPopupTweens(popupRating);
@@ -3587,7 +3588,7 @@ class PlayState extends MusicBeatState
 			popupRatingScaleY = popupRating.scale.y;
 			popupRatingKey = ratingKey;
 		}
-		killPopupTweens(popupRating);
+		if (ratingChanged) killPopupTweens(popupRating);
 		popupRating.antialiasing = antialias;
 		popupRating.visible = (!hideHud && showRating);
 		popupRating.alpha = 1;
@@ -3621,24 +3622,23 @@ class PlayState extends MusicBeatState
 		popupCombo.y = popupComboBaseY - offY;
 
 		// ---- 连击数字: 前 3 位补零, 1000 以上自动加位; 解掉 9999 上限后支持 5 位以上 ----
+		// 连击超过 10 位后只取末 10 位显示(原版 Int 上限内仅 9-10 位; 折叠大谱面防位数失控分配)
 		var comboDigits:Int = 3;
-		var comboProbe:Int = combo;
-		while (comboProbe >= 1000)
+		var probeDiv:Int = 1;
+		while (comboDigits < 10 && combo >= probeDiv * 10)
 		{
 			comboDigits++;
-			comboProbe = Std.int(comboProbe / 10);
+			probeDiv *= 10;
 		}
-		var seperatedScore:Array<Int> = [];
-		var divider:Int = 1;
-		for (k in 0...(comboDigits - 1)) divider *= 10;
+		var numCount:Int = comboDigits;
+		var divNow:Int = probeDiv;
 		for (k in 0...comboDigits)
 		{
-			seperatedScore.push(Math.floor(combo / divider) % 10);
-			if (divider > 1) divider = Std.int(divider / 10);
+			popupComboDigitsScratch[k] = Std.int(Math.abs(Math.floor(combo / divNow))) % 10;
+			if (divNow > 1) divNow = Std.int(divNow / 10);
 		}
 
 		var xThing:Float = 0;
-		var numCount:Int = seperatedScore.length;
 		for (i in 0...popupDigits.length)
 		{
 			var dSpr:FlxSprite = popupDigits[i];
@@ -3647,7 +3647,7 @@ class PlayState extends MusicBeatState
 				dSpr.visible = false;
 				continue;
 			}
-			var digitVal:Int = seperatedScore[i];
+			var digitVal:Int = popupComboDigitsScratch[i];
 			var digitKey:String = uiPrefix + 'num' + digitVal + uiSuffix;
 			if (popupDigitKeys[i] != digitKey)
 			{
@@ -3675,14 +3675,22 @@ class PlayState extends MusicBeatState
 		popupCombo.x = xThing + 50;
 
 		// ---- Q 弹: 评价图与 combo 字随机初倾 + 果冻起手; 数字不动(与原版一致) ----
-		if (popupRating.visible)
+		// 高频命中(>30次/s)时限制 Q 弹重触发间隔 ≥33ms: 视觉仍连贯弹性, 不再每次命中新建/取消 4 个 Tween
+		var doBop:Bool = displayOnly || (Conductor.songPosition - popupLastBopTime >= 33);
+		if (doBop)
+		{
+			popupLastBopTime = Conductor.songPosition;
+			killPopupTweens(popupRating);
+			killPopupTweens(popupCombo);
+		}
+		if (popupRating.visible && doBop)
 		{
 			popupRating.angle = FlxG.random.float(-10, 10);
 			popupRating.scale.set(popupRatingScaleX * 1.3, popupRatingScaleY * 0.8);
 			regPopupTween(popupRating, FlxTween.tween(popupRating, {angle: 0}, 0.5 / playbackRate, {ease: FlxEase.elasticOut}));
 			regPopupTween(popupRating, FlxTween.tween(popupRating.scale, {x: popupRatingScaleX, y: popupRatingScaleY}, 0.45 / playbackRate, {ease: FlxEase.backOut}));
 		}
-		if (popupCombo.visible)
+		if (popupCombo.visible && doBop)
 		{
 			popupCombo.angle = FlxG.random.float(-10, 10);
 			popupCombo.scale.set(popupComboScaleX * 1.3, popupComboScaleY * 0.8);
@@ -3772,13 +3780,14 @@ class PlayState extends MusicBeatState
 
 		// obtain notes that the player can hit
 		// B8: 单遍扫描维护最优两枚(替代 filter 造数组+闭包 再 sort), 排序规则与 sortHitNotes 一致
+		// 只扫本轨存活列表, 大谱面不再每次按键全表 O(N) 扫描
 		var best:Note = null;
 		var second:Note = null;
-		var noteMembers:Array<Note> = notes.members;
-		for (i in 0...noteMembers.length)
+		var laneMembers:Array<Note> = (key >= 0 && key < 64) ? notes.laneNotes.get(key) : null;
+		if (laneMembers != null) for (i in 0...laneMembers.length)
 		{
-			var n:Note = noteMembers[i];
-			if (n == null || n.isSustainNote || n.noteData != key) continue;
+			var n:Note = laneMembers[i];
+			if (n == null || n.isSustainNote) continue;
 			if (strumsBlocked[n.noteData] || !n.canBeHit || !n.mustPress || n.tooLate || n.wasGoodHit || n.blockHit) continue;
 
 			if (best == null || notePrecedes(n, best))
@@ -3932,23 +3941,26 @@ class PlayState extends MusicBeatState
 
 		if (startedCountdown && !inCutscene && !boyfriend.stunned && generatedMusic)
 		{
-			if (notes.length > 0) {
-				// 索引遍历替代迭代器(免每次迭代器对象分配), 空元素行为与原版一致
-				var noteMembers:Array<Note> = notes.members;
-				for (j in 0...noteMembers.length) {
-					var n:Note = noteMembers[j];
-					if (n == null) continue;
-					var canHit:Bool = (!strumsBlocked[n.noteData] && n.canBeHit
-						&& n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit);
-
-					if (guitarHeroSustains)
-						canHit = canHit && n.parent != null && n.parent.wasGoodHit;
-
-					if (canHit && n.isSustainNote) {
-						var released:Bool = !holdStates[n.noteData];
-
-						if (!released)
-							goodNoteHit(n);
+			if (notes.length > 0)
+			{
+				// 只遍历玩家侧各轨的存活列表(过滤为玩家长按), 不再每帧扫全部对手/未来轨道音符;
+				// goodNoteHit 回收音符会让本轨数组 swap-remove, 用逆序遍历避免跳项。
+				for (k in 0...keysArray.length)
+				{
+					if ((strumsBlocked != null && k < strumsBlocked.length && strumsBlocked[k]) || !holdStates[k]) continue;
+					var laneArr:Array<Note> = notes.laneNotes.get(k);
+					if (laneArr == null) continue;
+					var j:Int = laneArr.length - 1;
+					while (j >= 0)
+					{
+						if (j < laneArr.length)
+						{
+							var n:Note = laneArr[j];
+							if (n != null && n.isSustainNote && n.canBeHit && n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit
+								&& (!guitarHeroSustains || (n.parent != null && n.parent.wasGoodHit)))
+								goodNoteHit(n);
+						}
+						j--;
 					}
 				}
 			}
@@ -3993,23 +4005,23 @@ class PlayState extends MusicBeatState
 		{
 			if (b == null) continue;
 			if (b == notes) continue;	// 音符组成员多且帧始终有效, 每帧扫描不值当
-			var kind:Int = groupKindOf(b);
-			if (kind == 2)
+			// 直接 is 判断类型, 不再每次 getClass/getClassName/Map 查找
+			if (b is flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup)
 			{
 				var sg:flixel.group.FlxSpriteGroup.FlxTypedSpriteGroup<flixel.FlxSprite> = cast b;
 				sanitizeList(cast sg.members);
 				continue;
 			}
-			if (kind == 1)
+			if (b is flixel.group.FlxGroup.FlxTypedGroup)
 			{
 				var g:flixel.group.FlxGroup.FlxTypedGroup<flixel.FlxBasic> = cast b;
 				sanitizeList(g.members);
 				continue;
 			}
-			if (!Std.isOfType(b, FlxSprite)) continue;
+			if (!(b is FlxSprite)) continue;
 			var spr:FlxSprite = cast b;
 			#if flxanimate
-			if (Std.isOfType(spr, objects.Character))
+			if (spr is objects.Character)
 			{
 				var ch:objects.Character = cast spr;
 				if (ch.isAnimateAtlas && (ch.atlas == null || ch.atlas.frames == null))
@@ -4020,7 +4032,7 @@ class PlayState extends MusicBeatState
 			}
 			#end
 			// Animate 角色用 atlas 自己绘制, frames 为 null 属正常, 不补
-			if (Std.isOfType(spr, objects.Character) && (cast spr : objects.Character).isAnimateAtlas) continue;
+			if (spr is objects.Character && (cast spr : objects.Character).isAnimateAtlas) continue;
 			if (spr.frames == null || spr.frame == null)
 			{
 				if (sanitizeLogs < 20)
@@ -4059,15 +4071,26 @@ class PlayState extends MusicBeatState
 	}
 
 	function noteMiss(daNote:Note):Void { //You didn't hit the key and let it go offscreen, also used by Hurt Notes
-		// Dupe note remove: 反向扫描 + swap-remove 安全(尾部换位进来的元素已处理过)
-		var mi:Int = notes.length - 1;
-		while (mi >= 0)
+		// Dupe note remove: 只在同轨存活列表中找相同时间/类型的音符, 不再每次失误全表扫描
+		if (daNote != null && daNote.mustPress)
 		{
-			var other:Note = notes.members[mi];
-			if (other != null && daNote != other && daNote.mustPress && daNote.noteData == other.noteData
-				&& daNote.isSustainNote == other.isSustainNote && Math.abs(daNote.strumTime - other.strumTime) < 1)
-				invalidateNote(other);
-			mi--;
+			var laneArr:Array<Note> = notes.laneNotes.get(daNote.noteData);
+			if (laneArr != null && laneArr.length > 0)
+			{
+				_dueCollectReset();
+				var mi:Int = laneArr.length - 1;
+				while (mi >= 0)
+				{
+					var other:Note = (mi < laneArr.length) ? laneArr[mi] : null;
+					if (other != null && other != daNote && other.mustPress && other.noteData == daNote.noteData
+						&& other.isSustainNote == daNote.isSustainNote && Math.abs(daNote.strumTime - other.strumTime) < 1)
+						_dupeScratch.push(other);
+					mi--;
+				}
+				for (other in _dupeScratch)
+					if (other != null && other.alive) invalidateNote(other);
+				_dueCollectReset();
+			}
 		}
 
 		noteMissCommon(daNote.noteData, daNote);
@@ -4697,6 +4720,11 @@ class PlayState extends MusicBeatState
 		note.recycle();	// C1: 回收进对象池(替代 destroy, 免每音符堆分配)
 	}
 
+	function _dueCollectReset():Void
+	{
+		if (_dupeScratch.length > 0) _dupeScratch.resize(0);
+	}
+
 	public function spawnNoteSplashOnNote(note:Note) {
 		if(note != null) {
 			var strum:StrumNote = playerStrums.members[note.noteData];
@@ -4992,6 +5020,7 @@ class PlayState extends MusicBeatState
 			}
 
 			hscriptArray.push(newScript);
+			invalidateScriptScoreCache();
 			if(newScript.exists('onCreate'))
 			{
 				var callValue = newScript.call('onCreate');
@@ -5226,11 +5255,51 @@ class PlayState extends MusicBeatState
 	public var ratingName:String = '?';
 	public var ratingPercent:Float;
 	public var ratingFC:String;
+	/** 新脚本加入时清空评分变量同步缓存, 下次 RecalculateRating 对所有脚本重写一遍当前值。 */
+	public function invalidateScriptScoreCache():Void
+	{
+		_syncScore = null;
+		_syncMisses = null;
+		_syncHits = null;
+		_syncCombo = null;
+		_syncRating = null;
+		_syncRatingName = null;
+		_syncRatingFC = null;
+	}
+
 	public function RecalculateRating(badHit:Bool = false) {
-		setOnScripts('score', songScore);
-		setOnScripts('misses', songMisses);
-		setOnScripts('hits', songHits);
-		setOnScripts('combo', combo);
+		// 直接遍历脚本并缓存上次写入值: 分数/失误/命中/连击没变就不重复 Convert.toLua + setglobal
+		var prevScore:Dynamic = _syncScore;
+		var prevMisses:Dynamic = _syncMisses;
+		var prevHits:Dynamic = _syncHits;
+		var prevCombo:Dynamic = _syncCombo;
+		if (!hasNoScripts() && (prevScore != songScore || prevMisses != songMisses || prevHits != songHits || prevCombo != combo))
+		{
+			#if LUA_ALLOWED
+			for (s in luaArray)
+			{
+				if (s.closed || s.lua == null) continue;
+				s.set('score', songScore);
+				s.set('misses', songMisses);
+				s.set('hits', songHits);
+				s.set('combo', combo);
+			}
+			#end
+			#if HSCRIPT_ALLOWED
+			for (s in hscriptArray)
+			{
+				if (s == null) continue;
+				s.set('score', songScore);
+				s.set('misses', songMisses);
+				s.set('hits', songHits);
+				s.set('combo', combo);
+			}
+			#end
+			_syncScore = songScore;
+			_syncMisses = songMisses;
+			_syncHits = songHits;
+			_syncCombo = combo;
+		}
 
 		var ret:Dynamic = callOnScripts('onRecalculateRating', null, true);
 		if(ret != LuaUtils.Function_Stop)
@@ -5255,9 +5324,31 @@ class PlayState extends MusicBeatState
 			fullComboFunction();
 		}
 		updateScore(badHit); // score will only update after rating is calculated, if it's a badHit, it shouldn't bounce
-		setOnScripts('rating', ratingPercent);
-		setOnScripts('ratingName', ratingName);
-		setOnScripts('ratingFC', ratingFC);
+
+		if (!hasNoScripts() && (_syncRating != ratingPercent || _syncRatingName != ratingName || _syncRatingFC != ratingFC))
+		{
+			#if LUA_ALLOWED
+			for (s in luaArray)
+			{
+				if (s.closed || s.lua == null) continue;
+				s.set('rating', ratingPercent);
+				s.set('ratingName', ratingName);
+				s.set('ratingFC', ratingFC);
+			}
+			#end
+			#if HSCRIPT_ALLOWED
+			for (s in hscriptArray)
+			{
+				if (s == null) continue;
+				s.set('rating', ratingPercent);
+				s.set('ratingName', ratingName);
+				s.set('ratingFC', ratingFC);
+			}
+			#end
+			_syncRating = ratingPercent;
+			_syncRatingName = ratingName;
+			_syncRatingFC = ratingFC;
+		}
 	}
 
 	#if ACHIEVEMENTS_ALLOWED

@@ -77,6 +77,8 @@ class FunkinLua {
 		this.scriptName = scriptName.trim();
 		var game:PlayState = PlayState.instance;
 		game.luaArray.push(this);
+		// 新脚本加入后需立刻拿到当前 score/combo/rating 全局变量, 清掉上次的写入缓存
+		game.invalidateScriptScoreCache();
 
 		var myFolder:Array<String> = this.scriptName.split('/');
 		#if MODS_ALLOWED

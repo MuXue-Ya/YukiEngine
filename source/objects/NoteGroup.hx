@@ -11,6 +11,7 @@ import flixel.group.FlxGroup.FlxTypedGroup;
  * 桶数组跨帧复用, 稳定后每帧零分配。
  */
 @:access(flixel.FlxCamera)
+@:access(flixel.group.FlxGroup)
 class NoteGroup extends FlxTypedGroup<Note>
 {
 	/** 跨帧复用的轨道桶, 下标 = noteData(0-3)。 */
@@ -19,20 +20,156 @@ class NoteGroup extends FlxTypedGroup<Note>
 	/** 本帧每个桶里的 Note 数量; 绘制后清零, 桶本身保留。 */
 	var _laneCounts:Array<Int> = [];
 
+	/** 按轨道维护的存活成员(紧凑数组, swap-remove O(1)); key = note.noteData。 */
+	public var laneNotes:Map<Int, Array<Note>> = new Map<Int, Array<Note>>();
+
 	public function new(?maxSize:Int = 0)
 	{
 		super(maxSize);
 	}
 
+	inline function laneArray(lane:Int, create:Bool = true):Array<Note>
+	{
+		var arr:Array<Note> = laneNotes.get(lane);
+		if (arr == null && create)
+		{
+			arr = [];
+			laneNotes.set(lane, arr);
+		}
+		return arr;
+	}
+
+	inline function laneIndexOf(arr:Array<Note>, note:Note):Int
+	{
+		var idx:Int = note.activeIdx;
+		if (idx >= 0 && idx < arr.length && arr[idx] == note) return idx;
+		idx = arr.indexOf(note);
+		return idx;
+	}
+
+	function laneAdd(note:Note):Void
+	{
+		if (note == null) return;
+		var arr:Array<Note> = laneArray(note.noteData);
+		if (laneIndexOf(arr, note) >= 0) return;
+		note.activeIdx = arr.length;
+		arr.push(note);
+	}
+
+	function laneRemove(note:Note):Void
+	{
+		if (note == null) return;
+		var arr:Array<Note> = laneArray(note.noteData, false);
+		if (arr == null) return;
+		var idx:Int = laneIndexOf(arr, note);
+		if (idx < 0) { note.activeIdx = -1; return; }
+		var lastIdx:Int = arr.length - 1;
+		var last:Note = arr[lastIdx];
+		arr.pop();
+		if (idx != lastIdx)
+		{
+			arr[idx] = last;
+			if (last != null) last.activeIdx = idx;
+		}
+		note.activeIdx = -1;
+	}
+
+	override public function add(basic:Note):Note
+	{
+		if (basic == null) return super.add(basic);
+		var foundIdx:Int = members.indexOf(basic);
+		if (foundIdx >= 0)
+		{
+			basic.memberIndex = foundIdx;
+			return basic;
+		}
+		var index:Int = getFirstNull();
+		if (index != -1)
+		{
+			members[index] = basic;
+			if (index >= length) length = index + 1;
+			basic.memberIndex = index;
+			laneAdd(basic);
+			if (_memberAdded != null) _memberAdded.dispatch(basic);
+			return basic;
+		}
+		if (maxSize > 0 && length >= maxSize) return basic;
+		basic.memberIndex = members.length;
+		members.push(basic);
+		length++;
+		laneAdd(basic);
+		if (_memberAdded != null) _memberAdded.dispatch(basic);
+		return basic;
+	}
+
+	override public function insert(position:Int, object:Note):Note
+	{
+		var ret:Note = super.insert(position, object);
+		if (object != null)
+		{
+			laneAdd(object);
+			var m:Array<Note> = members;
+			for (i in 0...m.length)
+				if (m[i] != null) m[i].memberIndex = i;
+		}
+		return ret;
+	}
+
+	override public function replace(oldObject:Note, newObject:Note):Note
+	{
+		laneRemove(oldObject);
+		var ret:Note = super.replace(oldObject, newObject);
+		if (ret != null && newObject != null)
+		{
+			laneAdd(newObject);
+			newObject.memberIndex = oldObject.memberIndex;
+		}
+		return ret;
+	}
+
+	override public function remove(basic:Note, splice:Bool = false):Note
+	{
+		if (basic == null) return null;
+		laneRemove(basic);
+		var index:Int = basic.memberIndex;
+		if (index < 0 || index >= length || members[index] != basic)
+			index = members.indexOf(basic);
+		if (index < 0) return null;
+		if (splice)
+		{
+			members.splice(index, 1);
+			length--;
+			var m:Array<Note> = members;
+			for (i in index...m.length)
+				if (m[i] != null) m[i].memberIndex = i;
+		}
+		else
+		{
+			members[index] = null;
+		}
+		basic.memberIndex = -1;
+		if (_memberRemoved != null) _memberRemoved.dispatch(basic);
+		return basic;
+	}
+
+	override public function clear():Void
+	{
+		for (n in members)
+			if (n != null) n.activeIdx = -1;
+		for (arr in laneNotes) arr.resize(0);
+		super.clear();
+	}
+
 	/**
 	 * O(1) 追加: 核心物化路径里每个 Note 都是新从对象池取的, 不可能重复;
-	 * 标准 FlxGroup.add 的 members.indexOf 去重扫描 + getFirstNull 在数千存活音符时是主要 CPU 开销。
+	 * 标准 FlxGroup.add 的 members.indexOf 去重扫描 + getFirstNull O(n) 扫描在数千存活音符时是主要 CPU 开销。
 	 * 直接 push 并维护 length/memberIndex, 与 FlxGroup.update/draw 的语义一致。
 	 */
 	@:privateAccess
 	public function addFast(note:Note):Void
 	{
 		if (note == null) return;
+		laneAdd(note);
 		members.push(note);
 		length = members.length;
 		note.memberIndex = length - 1;
@@ -54,6 +191,7 @@ class NoteGroup extends FlxTypedGroup<Note>
 			if (idx < 0) return false;
 		}
 
+		laneRemove(note);
 		var lastIdx:Int = length - 1;
 		var last:Note = members[lastIdx];
 		note.memberIndex = -1;

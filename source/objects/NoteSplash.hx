@@ -20,9 +20,13 @@ class NoteSplash extends FlxSprite
 	private var idleAnim:String;
 	private var _textureLoaded:String = null;
 	private var _configLoaded:String = null;
+	private var _instConfig:NoteSplashConfig = null;
+	private var _instConfigSkin:String = null;
 
 	public static var defaultNoteSplash(default, never):String = 'noteSplashes/noteSplashes';
 	public static var configs:Map<String, NoteSplashConfig> = new Map<String, NoteSplashConfig>();
+	static var _postfixCache:String = null;
+	static var _postfixSource:String = null;
 
 	public function new(x:Float = 0, y:Float = 0) {
 		super(x, y);
@@ -62,7 +66,8 @@ class NoteSplash extends FlxSprite
 		if(_textureLoaded != texture)
 			config = loadAnims(texture);
 		else
-			config = precacheConfig(_configLoaded);
+			// 该实例已加载过此贴图: 直接用实例上缓存好的 config, 不再每次查 Map 读 txt
+			config = (_instConfigSkin == texture) ? _instConfig : precacheConfig(_configLoaded);
 
 		var tempShader:RGBPalette = null;
 		if((note == null || note.noteSplashData.useRGBShader) && (PlayState.SONG == null || !PlayState.SONG.disableNoteRGB))
@@ -118,9 +123,18 @@ class NoteSplash extends FlxSprite
 
 	public static function getSplashSkinPostfix()
 	{
+		// 缓存默认皮肤后缀(设置页修改皮肤后 _postfixSource 变化自动失效)
+		if (_postfixSource != ClientPrefs.data.splashSkin)
+		{
+			_postfixSource = ClientPrefs.data.splashSkin;
+			_postfixCache = null;
+		}
+		if (_postfixCache != null) return _postfixCache;
+
 		var skin:String = '';
 		if(ClientPrefs.data.splashSkin != ClientPrefs.defaultData.splashSkin)
 			skin = '-' + ClientPrefs.data.splashSkin.trim().toLowerCase().replace(' ', '_');
+		_postfixCache = skin;
 		return skin;
 	}
 
@@ -139,6 +153,8 @@ class NoteSplash extends FlxSprite
 			}
 		}
 		config = precacheConfig(skin);
+		_instConfig = config;
+		_instConfigSkin = (skin != null && config != null) ? skin : null;
 		_configLoaded = skin;
 
 		if(animName == null)
