@@ -1776,6 +1776,13 @@ class PlayState extends MusicBeatState
 				var gottaHitNote:Bool = section.mustHitSection;
 				if (songNotes[1] > 3) gottaHitNote = !section.mustHitSection;
 
+				// 脚本功能: 游玩对手谱面(镜像) —— 玩家与对手互换, 轨道同时左右翻转让图案可打
+				if (ClientPrefs.data.scriptFeaturesOpponentMode)
+				{
+					gottaHitNote = !gottaHitNote;
+					daNoteData = 3 - daNoteData;
+				}
+
 				chartTimes.push(daStrumTime);
 				chartDataI.push(daNoteData);
 				chartPress.push(gottaHitNote);
@@ -3956,6 +3963,11 @@ class PlayState extends MusicBeatState
 				}
 			}
 
+			// 脚本功能: 空格动作 —— 按空格让玩家角色做一次当前动作
+			if (ClientPrefs.data.scriptFeaturesSpaceAction && FlxG.keys.justPressed.SPACE
+				&& boyfriend != null && boyfriend.exists && !cpuControlled)
+				boyfriend.playAnim(boyfriend.getAnimationName(), true);
+
 			if (!anyHeld || endingSong)
 				playerDance();
 
@@ -4190,6 +4202,9 @@ class PlayState extends MusicBeatState
 
 	function opponentNoteHit(note:Note):Void
 	{
+		// 脚本功能: 角色残影(对手/GF侧)
+		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
+			backend.GhostTrail.onSing(note.gfNote ? gf : dad, Std.int(Math.abs(note.noteData)));
 		if (!hasNoScripts())
 		{
 			var result:Dynamic = callOnLuas('opponentNoteHitPre', [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
@@ -4260,6 +4275,9 @@ class PlayState extends MusicBeatState
 	public function goodNoteHit(note:Note):Void
 	{
 		if(note.wasGoodHit) return;
+		// 脚本功能: 角色残影(玩家侧)
+		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
+			backend.GhostTrail.onSing(boyfriend, Std.int(Math.abs(note.noteData)));
 		if(cpuControlled && note.ignoreNote) return;
 
 		// 图标挤压: 接住箭头解除 miss 静止(lua goodNoteHit)
