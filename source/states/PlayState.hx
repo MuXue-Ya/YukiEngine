@@ -3914,7 +3914,8 @@ class PlayState extends MusicBeatState
 			}
 			if (!asyncHit) {
 				// 兜底: 关闭异步判定时, 用当前音频时钟(不再做"半帧补偿")
-				Conductor.songPosition = FlxG.sound.music.time;
+				if (FlxG.sound.music != null)
+					Conductor.songPosition = FlxG.sound.music.time;
 			}
 		}
 
@@ -3927,7 +3928,8 @@ class PlayState extends MusicBeatState
 		{
 			var n:Note = noteMembers[i];
 			if (n == null || n.isSustainNote || n.noteData != key) continue;
-			if (strumsBlocked[n.noteData] || !n.canBeHit || !n.mustPress || n.tooLate || n.wasGoodHit || n.blockHit) continue;
+			if (n.noteData >= 0 && n.noteData < strumsBlocked.length && strumsBlocked[n.noteData]) continue;
+			if (!n.canBeHit || !n.mustPress || n.tooLate || n.wasGoodHit || n.blockHit) continue;
 
 			if (best == null || notePrecedes(n, best))
 			{
@@ -3975,7 +3977,8 @@ class PlayState extends MusicBeatState
 		Conductor.songPosition = lastTime;
 
 		var spr:StrumNote = playerStrums.members[key];
-		if(strumsBlocked[key] != true && spr != null && spr.animation.curAnim.name != 'confirm')
+		var blockedKey:Bool = (strumsBlocked != null && key < strumsBlocked.length && strumsBlocked[key] == true);
+		if(!blockedKey && spr != null && spr.animation != null && spr.animation.curAnim != null && spr.animation.curAnim.name != 'confirm')
 		{
 			spr.playAnim('pressed');
 			spr.resetAnim = 0;
