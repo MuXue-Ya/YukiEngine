@@ -66,6 +66,26 @@ class ShaderFunctions
 			return false;
 		});
 
+		// 老 Psych / OS-Engine 兼容特效: 第一个参数既可以是精灵标签名('stars'), 也可以是摄像机名('hud'/'game'/'other')
+		Lua_helper.add_callback(lua, "addGlitchEffect", function(target:String, waveSpeed:Float = 0.1, waveFrq:Float = 0.1, waveAmp:Float = 0.1) {
+			if (!ClientPrefs.data.shaders)
+			{
+				FunkinLua.luaTrace('addGlitchEffect: shaders are disabled in settings, skipping.', false, false, FlxColor.YELLOW);
+				return false;
+			}
+			if (target == null) return false;
+			if (!PlayState.instance.addGlitchEffect(target, waveSpeed, waveFrq, waveAmp))
+			{
+				FunkinLua.luaTrace('addGlitchEffect: target $target not found!', false, false, FlxColor.RED);
+				return false;
+			}
+			return true;
+		});
+		Lua_helper.add_callback(lua, "clearEffects", function(target:String) {
+			if (target == null) return false;
+			return PlayState.instance.clearCameraEffects(target);
+		});
+
 
 		Lua_helper.add_callback(lua, "getShaderBool", function(obj:String, prop:String) {
 			#if (!flash && MODS_ALLOWED && sys)

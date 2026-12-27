@@ -80,7 +80,8 @@
 	<library name="videos"        preload="true" if="VIDEOS_ALLOWED"/>
 	<library name="songs"         preload="true" />
 
-	<define name="CHECK_FOR_UPDATES" if="desktop officialBuild"/>
+	<!-- PC 版暂不启用自动更新检查: 原代码请求的是 ShadowMario/FNF-PsychEngine 的版本文件, 会误报更新 -->
+	<!-- <define name="CHECK_FOR_UPDATES" if="desktop officialBuild"/> -->
 
 	<section if="MODS_ALLOWED">
 		<assets path='example_mods' rename='mods' embed='false'/>

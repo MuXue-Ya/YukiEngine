@@ -383,13 +383,21 @@ class StorageSystem
 			if (!FileSystem.exists(saveFolder)) FileSystem.createDirectory(saveFolder);
 			
 			File.saveContent(fullPath, data);
+			#if mobile
 			PopUp.showAlert("Success!", "File saved in:\n" + saveFolder + "/" + name + ext, "OK");
+			#else
+			lime.app.Application.current.window.alert("File saved in:\n" + saveFolder + "/" + name + ext, "Success!");
+			#end
 		}
 		catch (e:haxe.Exception)
 		{
 			var errorMsg:String = "Error on Save!:\n" + e.message;
 			trace('Error ' + errorMsg);
+			#if mobile
 			PopUp.showAlert("Error saving file", errorMsg, "Close");
+			#else
+			lime.app.Application.current.window.alert(errorMsg, "Error saving file");
+			#end
 		}
 	}
 	#end

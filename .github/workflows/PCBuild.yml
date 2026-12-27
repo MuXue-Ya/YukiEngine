@@ -1,0 +1,97 @@
+name: PC Windows Build
+
+on:
+  push:
+    branches: [pc]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pc-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HAXE_VER: 4.3.7
+
+jobs:
+  windows:
+    name: Build Windows x64 (Video + Lua)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Haxe
+        uses: krdlab/setup-haxe@v2.1.0
+        with:
+          haxe-version: ${{ env.HAXE_VER }}
+
+      - name: Cache haxelib dependencies
+        uses: actions/cache@v4
+        with:
+          path: /opt/hostedtoolcache/haxe/${{ env.HAXE_VER }}/x64/lib
+          key: haxelib-pc-${{ runner.os }}-${{ hashFiles('hmm.json') }}
+          restore-keys: |
+            haxelib-pc-${{ runner.os }}-
+
+      - name: Install Libraries
+        shell: bash
+        run: |
+          haxelib install hmm --quiet
+          haxelib run hmm setup
+          haxelib run hmm install
+          haxelib run lime rebuild hxcpp --quiet
+
+      - name: Cache hxcpp Windows build objects
+        uses: actions/cache@v4
+        with:
+          path: export/release/windows/obj
+          key: hxcpp-win-obj-${{ hashFiles('source/**/*.hx', 'Project.xml', 'hmm.json') }}
+
+      - name: Compile Windows Release
+        shell: bash
+        run: |
+          haxelib run lime build windows -release
+
+      - name: Package Portable ZIP
+        shell: bash
+        run: |
+          set -e
+          BIN_DIR="export/release/windows/bin"
+          ls -la "$BIN_DIR"
+          if [ ! -f "$BIN_DIR/YukiEngine.exe" ]; then
+            echo "YukiEngine.exe not found in $BIN_DIR" >&2
+            exit 1
+          fi
+          if [ ! -f "$BIN_DIR/libvlc.dll" ]; then
+            echo "libvlc.dll missing from build output!" >&2
+            exit 1
+          fi
+          mkdir -p "$BIN_DIR/mods"
+          cp -f LICENSE "$BIN_DIR/LICENSE"
+          cp -f NOTICE "$BIN_DIR/NOTICE"
+          cp -f README-PC.txt "$BIN_DIR/README-PC.txt"
+          powershell -NoProfile -Command "Compress-Archive -Path '$BIN_DIR/*' -DestinationPath 'YukiEngine-PC-Windows-x64.zip' -Force -CompressionLevel Optimal"
+          ls -lh YukiEngine-PC-Windows-x64.zip
+          sha256sum YukiEngine-PC-Windows-x64.zip | tee YukiEngine-PC-Windows-x64.zip.sha256
+
+      - name: Publish to pc-latest Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          gh release view pc-latest >/dev/null 2>&1 || gh release create pc-latest \
+            --title "YukiEngine PC (Windows x64 最新构建)" \
+            --notes "电脑版自动构建；下载 YukiEngine-PC-Windows-x64.zip 解压即玩（已内置视频播放库）。" \
+            --prerelease
+          gh release upload pc-latest YukiEngine-PC-Windows-x64.zip YukiEngine-PC-Windows-x64.zip.sha256 --clobber
+          gh release edit pc-latest --notes "电脑版最新自动构建。
+
+- 提交: ${{ github.sha }}
+- 说明: 解压 ZIP 后直接运行 YukiEngine.exe（不要只把 exe 单独复制出来）。
+- mod 放进解压目录下的 mods/ 文件夹即可。
+- SHA-256 与文件大小见下方附件说明或 sha256 文件。
+
+$(cat YukiEngine-PC-Windows-x64.zip.sha256)" --prerelease

@@ -1082,6 +1082,137 @@ class PlayState extends MusicBeatState
 		#end
 	}
 
+	// ===== 老版 Psych / OS-Engine Glitch 特效兼容 =====
+	// 记录我们通过 Lua addGlitchEffect 挂到摄像机上的滤镜(effect -> 目标摄像机)
+	var _camGlitchEffects:Array<{effect:shaders.GlitchEffect, filter:openfl.filters.ShaderFilter, cam:FlxCamera}> = [];
+	// 记录挂到精灵上的 glitch shader(键为 sprite 引用; 不存 Map<FlxSprite,..> 也行, 用 parallel 数组避免 Map 弱键问题)
+	var _spriteGlitchSprites:Array<FlxSprite> = [];
+	var _spriteGlitchEffects:Array<shaders.GlitchEffect> = [];
+
+	function resolveGlitchCamera(target:String):FlxCamera
+	{
+		switch (target.toLowerCase())
+		{
+			case 'camhud' | 'hud': return camHUD;
+			case 'camgame' | 'game': return camGame;
+			case 'camother' | 'other': return camOther;
+		}
+		return null;
+	}
+
+	function resolveGlitchSprite(target:String):FlxSprite
+	{
+		var sp:Dynamic = getLuaObject(target);
+		if (sp == null)
+		{
+			var parts:Array<String> = target.split('.');
+			if (parts.length > 1)
+				sp = psychlua.LuaUtils.getVarInArray(psychlua.LuaUtils.getPropertyLoop(parts), parts[parts.length - 1]);
+			else
+				sp = psychlua.LuaUtils.getVarInArray(PlayState.instance, target);
+		}
+		if (sp != null && Std.isOfType(sp, FlxSprite)) return cast sp;
+		return null;
+	}
+
+	function refreshCameraFilters(cam:FlxCamera):Void
+	{
+		if (cam == null) return;
+		var list:Array<openfl.filters.BitmapFilter> = (cam.filters != null) ? cam.filters.copy() : [];
+		var i:Int = list.length - 1;
+		while (i >= 0)
+		{
+			var cur:openfl.filters.BitmapFilter = list[i];
+			for (item in _camGlitchEffects)
+			{
+				if (item.filter == cur)
+				{
+					list.splice(i, 1);
+					break;
+				}
+			}
+			i--;
+		}
+		for (item in _camGlitchEffects)
+			if (item.cam == cam) list.push(item.filter);
+		cam.filters = list.length > 0 ? list : null;
+	}
+
+	public function addGlitchEffect(target:String, waveSpeed:Float, waveFrq:Float, waveAmp:Float):Bool
+	{
+		if (target == null || target == '') return false;
+		var effect:shaders.GlitchEffect = new shaders.GlitchEffect(waveSpeed, waveFrq, waveAmp);
+		var cam:FlxCamera = resolveGlitchCamera(target);
+		if (cam != null)
+		{
+			var filter:openfl.filters.ShaderFilter = new openfl.filters.ShaderFilter(effect.filterShader);
+			_camGlitchEffects.push({effect: effect, filter: filter, cam: cam});
+			refreshCameraFilters(cam);
+			return true;
+		}
+
+		var spr:FlxSprite = resolveGlitchSprite(target);
+		if (spr != null)
+		{
+			spr.shader = effect.shader;
+			var idx:Int = _spriteGlitchSprites.indexOf(spr);
+			if (idx >= 0)
+			{
+				_spriteGlitchEffects[idx] = effect;
+			}
+			else
+			{
+				_spriteGlitchSprites.push(spr);
+				_spriteGlitchEffects.push(effect);
+			}
+			return true;
+		}
+		return false;
+	}
+
+	public function clearCameraEffects(target:String):Bool
+	{
+		if (target == null || target == '') return false;
+		var cam:FlxCamera = resolveGlitchCamera(target);
+		if (cam != null)
+		{
+			var i:Int = _camGlitchEffects.length - 1;
+			while (i >= 0)
+			{
+				if (_camGlitchEffects[i].cam == cam)
+				{
+					_camGlitchEffects.splice(i, 1);
+				}
+				i--;
+			}
+			refreshCameraFilters(cam);
+			return true;
+		}
+
+		var spr:FlxSprite = resolveGlitchSprite(target);
+		if (spr != null)
+		{
+			var idx:Int = _spriteGlitchSprites.indexOf(spr);
+			if (idx >= 0)
+			{
+				_spriteGlitchSprites.splice(idx, 1);
+				_spriteGlitchEffects.splice(idx, 1);
+			}
+			spr.shader = null;
+			return true;
+		}
+		return false;
+	}
+
+	inline function updateGlitchEffects(elapsed:Float):Void
+	{
+		var dt:Float = elapsed * playbackRate;
+		for (item in _camGlitchEffects)
+			if (item.effect != null) item.effect.update(dt);
+		for (eff in _spriteGlitchEffects)
+			if (eff != null) eff.update(dt);
+	}
+
 	public function getLuaObject(tag:String, text:Bool=true):FlxSprite {
 		#if LUA_ALLOWED
 		if(modchartSprites.exists(tag)) return modchartSprites.get(tag);
@@ -2236,6 +2367,8 @@ class PlayState extends MusicBeatState
 
 	override public function update(elapsed:Float)
 	{
+		if (_camGlitchEffects.length > 0 || _spriteGlitchEffects.length > 0)
+			updateGlitchEffects(elapsed);
 		if(!inCutscene && !paused && !freezeCamera) {
 			FlxG.camera.followLerp = 2.4 * cameraSpeed * playbackRate;
 			if(!startingSong && !endingSong && boyfriend.getAnimationName().startsWith('idle')) {
@@ -4715,6 +4848,9 @@ class PlayState extends MusicBeatState
 	}
 
 	override function destroy() {
+		_camGlitchEffects = [];
+		_spriteGlitchSprites = [];
+		_spriteGlitchEffects = [];
 		// 性能诊断: 曲终自动关闭并落盘
 		if (backend.PerfProbe.enabled)
 		{

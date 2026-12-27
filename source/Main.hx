@@ -87,8 +87,30 @@ class Main extends Sprite
 		// 真实触屏按下时刻登记(配合 lime-modified 的 timestamp 透传, 供异步判定使用)
 		mobile.backend.input.TouchPressTime.init();
 
-		// 运行日志环: 接管全局 trace, 崩溃报告会附带最近 600 行
+		#elseif sys
+		// 桌面版: 无论从快捷方式/命令行/双击启动, cwd 统一固定到 exe 同级目录(以 / 结尾兼容视频路径拼接),
+		// 保证 mods/、modsList.txt、backgrounds/、debug/、crash/ 都在玩家解压的那个文件夹里。
+		try
+		{
+			var exePath:String = Sys.executablePath();
+			var dir:String = haxe.io.Path.directory(exePath);
+			if (dir != null && dir != '')
+			{
+				dir = haxe.io.Path.addTrailingSlash(dir).replace('\\', '/');
+				if (!FileSystem.exists(dir)) FileSystem.createDirectory(dir);
+				Sys.setCwd(dir);
+			}
+		}
+		catch (eCwd:Dynamic)
+		{
+			trace('PC cwd normalize failed: ' + eCwd);
+		}
+		if (!FileSystem.exists('mods')) FileSystem.createDirectory('mods');
+		if (!FileSystem.exists('backgrounds')) FileSystem.createDirectory('backgrounds');
 		backend.DebugLog.init();
+		#end
+
+		#if mobile
 
 		FlxG.signals.preUpdate.add(function()
 		{
