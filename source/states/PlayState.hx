@@ -4205,7 +4205,7 @@ class PlayState extends MusicBeatState
 	{
 		// 脚本功能: 角色残影(对手/GF侧)
 		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
-			backend.GhostTrail.onSing(note.gfNote ? gf : dad, Std.int(Math.abs(note.noteData)));
+			backend.GhostTrail.onOpponentSing(note.gfNote ? gf : dad, Std.int(Math.abs(note.noteData)));
 		if (!hasNoScripts())
 		{
 			var result:Dynamic = callOnLuas('opponentNoteHitPre', [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
@@ -4284,7 +4284,7 @@ class PlayState extends MusicBeatState
 		if(note.wasGoodHit) return;
 		// 脚本功能: 角色残影(玩家侧)
 		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
-			backend.GhostTrail.onSing(boyfriend, Std.int(Math.abs(note.noteData)));
+			backend.GhostTrail.onPlayerSing(boyfriend, Std.int(Math.abs(note.noteData)));
 		if(cpuControlled && note.ignoreNote) return;
 
 		// 图标挤压: 接住箭头解除 miss 静止(lua goodNoteHit)
