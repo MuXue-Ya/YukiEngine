@@ -36,7 +36,7 @@ class GhostTrail
 		if (animName == null || animName.length == 0) return;
 
 		var now:Int = FlxG.game.ticks;
-		var last:Int = _lastPlay.get(char);
+		var last:Null<Int> = _lastPlay.get(char);
 		if (last != null && now - last < MIN_INTERVAL_MS) return;
 		_lastPlay.set(char, now);
 

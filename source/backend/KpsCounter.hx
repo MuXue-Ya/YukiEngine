@@ -30,8 +30,16 @@ class KpsCounter extends FlxSpriteGroup
 		var cellH:Int = 44;
 		var gap:Int = 8;
 		var totalW:Int = cellW * 4 + gap * 3;
-		var x0:Int = Std.int(FlxG.width - totalW - 16);
-		var y0:Int = Std.int(FlxG.height - cellH * 2 - gap - 76);
+		// 位置: 默认右下角 + 用户偏移(延迟与连击校准页可拖拽)
+		var offX:Int = 0;
+		var offY:Int = 0;
+		if (ClientPrefs.data.kpsCounterOffset != null && ClientPrefs.data.kpsCounterOffset.length >= 2)
+		{
+			offX = ClientPrefs.data.kpsCounterOffset[0];
+			offY = ClientPrefs.data.kpsCounterOffset[1];
+		}
+		var x0:Int = Std.int(FlxG.width - totalW - 16) + offX;
+		var y0:Int = Std.int(FlxG.height - cellH * 2 - gap - 76) + offY;
 
 		var labels:Array<String> = ['A', 'S', 'W', 'D'];
 		for (i in 0...4)

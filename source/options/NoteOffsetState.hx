@@ -89,6 +89,19 @@ class NoteOffsetState extends MusicBeatState
 		comboNums.cameras = [camHUD];
 		add(comboNums);
 
+		// KPS 面板预览(脚本功能开启时显示): 与连击一样可拖拽定位置
+		if (ClientPrefs.data.scriptFeaturesKpsCounter)
+		{
+			kpsPreview = new FlxSprite().makeGraphic(280, 96, 0x88202026);
+			kpsPreview.cameras = [camHUD];
+			add(kpsPreview);
+			var kpsHint:FlxText = new FlxText(0, 0, 280, 'KPS 面板\n(拖我)', 16);
+			kpsHint.setFormat(Paths.font("zhongwen.ttf"), 16, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+			kpsHint.cameras = [camHUD];
+			add(kpsHint);
+			kpsHintRef = kpsHint;	// 文字跟面板一起动
+		}
+
 		var seperatedScore:Array<Int> = [];
 		for (i in 0...3)
 		{
@@ -181,6 +194,14 @@ class NoteOffsetState extends MusicBeatState
 	var holdTime:Float = 0;
 	var onComboMenu:Bool = true;
 	var holdingObjectType:Null<Bool> = null;
+	// KPS 面板预览(脚本功能): 与连击数字/评分同样可拖拽, 保存到 kpsCounterOffset
+	var kpsPreview:FlxSprite = null;
+	var kpsHintRef:FlxText = null;
+	var kpsPreviewBaseX:Float = 0;
+	var kpsPreviewBaseY:Float = 0;
+	var holdingKps:Bool = false;
+	var startKpsOffset:FlxPoint = FlxPoint.get();
+	var startKpsMouse:FlxPoint = FlxPoint.get();
 
 	var startMousePos:FlxPoint = new FlxPoint();
 	var startComboOffset:FlxPoint = new FlxPoint();
@@ -328,9 +349,17 @@ class NoteOffsetState extends MusicBeatState
 					startComboOffset.y = ClientPrefs.data.comboOffset[1];
 					//trace('heya');
 				}
+				else if (kpsPreview != null && startMousePos.x - kpsPreview.x >= 0 && startMousePos.x - kpsPreview.x <= kpsPreview.width &&
+						 startMousePos.y - kpsPreview.y >= 0 && startMousePos.y - kpsPreview.y <= kpsPreview.height)
+				{
+					holdingKps = true;
+					startKpsOffset.set(ClientPrefs.data.kpsCounterOffset[0], ClientPrefs.data.kpsCounterOffset[1]);
+					startKpsMouse.set(startMousePos.x, startMousePos.y);
+				}
 			}
 			if(FlxG.mouse.justReleased || gamepadReleased) {
 				holdingObjectType = null;
+				if (holdingKps) { holdingKps = false; ClientPrefs.saveSettings(); }
 				//trace('dead');
 			}
 
@@ -351,12 +380,26 @@ class NoteOffsetState extends MusicBeatState
 				}
 			}
 
+			// KPS 面板拖拽(脚本功能): 与连击拖拽同手感, 松手保存
+			if (holdingKps && kpsPreview != null && (FlxG.mouse.justMoved || analogMoved))
+			{
+				var kpsMouse:FlxPoint = (!controls.controllerMode)
+					? FlxG.mouse.getScreenPosition(camHUD)
+					: controllerPointer.getScreenPosition(camHUD);
+				ClientPrefs.data.kpsCounterOffset[0] = Math.round((kpsMouse.x - startKpsMouse.x) + startKpsOffset.x);
+				ClientPrefs.data.kpsCounterOffset[1] = -Math.round((kpsMouse.y - startKpsMouse.y) - startKpsOffset.y);
+				repositionKps();
+			}
+
 			if(controls.RESET #if mobile || virtualPad.getButton('buttonC').justPressed #end)
 			{
 				for (i in 0...ClientPrefs.data.comboOffset.length)
 				{
 					ClientPrefs.data.comboOffset[i] = 0;
 				}
+				ClientPrefs.data.kpsCounterOffset[0] = 0;
+				ClientPrefs.data.kpsCounterOffset[1] = 0;
+				ClientPrefs.saveSettings();
 				repositionCombo();
 			}
 		}
@@ -478,6 +521,23 @@ class NoteOffsetState extends MusicBeatState
 		comboNums.x = coolText.x - 90 + ClientPrefs.data.comboOffset[2];
 		comboNums.y += 80 - ClientPrefs.data.comboOffset[3];
 		reloadTexts();
+		repositionKps();
+	}
+
+	/** KPS 预览面板位置 = 默认右下角(与打歌内 KpsCounter 布局一致) + 用户偏移 */
+	function repositionKps()
+	{
+		if (kpsPreview == null) return;
+		var offX:Int = 0;
+		var offY:Int = 0;
+		if (ClientPrefs.data.kpsCounterOffset != null && ClientPrefs.data.kpsCounterOffset.length >= 2)
+		{
+			offX = ClientPrefs.data.kpsCounterOffset[0];
+			offY = ClientPrefs.data.kpsCounterOffset[1];
+		}
+		kpsPreview.x = FlxG.width - 280 - 16 + offX;
+		kpsPreview.y = FlxG.height - 96 - 76 + offY;
+		if (kpsHintRef != null) { kpsHintRef.x = kpsPreview.x; kpsHintRef.y = kpsPreview.y + 20; }
 	}
 
 	function createTexts()
