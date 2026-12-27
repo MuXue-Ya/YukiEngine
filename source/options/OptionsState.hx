@@ -1253,7 +1253,7 @@ class OptionsState extends MusicBeatState
 		if (bytes == null)
 		{
 			_bgFile = null;
-			PopUp.showAlert('导入失败', '没有读到图片数据，请重试。');
+			backend.ErrorReport.show('导入失败', '没有读到图片数据，请重试。');
 			return;
 		}
 		try
@@ -1278,7 +1278,7 @@ class OptionsState extends MusicBeatState
 		catch (e:Dynamic)
 		{
 			_bgFile = null;
-			PopUp.showAlert('导入失败', '写入文件出错：' + e);
+			backend.ErrorReport.show('导入失败', '写入文件出错：' + e);
 		}
 	}
 
@@ -1292,7 +1292,7 @@ class OptionsState extends MusicBeatState
 	{
 		bgImportBusy = false;
 		_bgFile = null;
-		PopUp.showAlert('导入失败', '读取文件出错。');
+		backend.ErrorReport.show('导入失败', '读取文件出错。');
 	}
 
 	#if mobile

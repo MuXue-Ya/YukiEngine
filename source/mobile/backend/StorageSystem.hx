@@ -389,7 +389,7 @@ class StorageSystem
 		{
 			var errorMsg:String = "Error on Save!:\n" + e.message;
 			trace('Error ' + errorMsg);
-			PopUp.showAlert("Error saving file", errorMsg, "Close");
+			try { backend.ErrorReport.show("Error saving file", errorMsg); } catch(eAlert:Dynamic) {}
 		}
 	}
 	#end

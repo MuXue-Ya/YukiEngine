@@ -528,11 +528,12 @@ class Main extends Sprite
 		shortMsg += "English: A fatal error occurred. The game will close.\n";
 		shortMsg += "See the log file above for full details.";
 
-		#if mobile
-		PopUp.showAlert("YukiEngine 崩溃 / Crash", shortMsg, "确定 / Close");
-		#else
-		Application.current.window.alert(shortMsg, "YukiEngine 崩溃 / Crash");
-		#end
+		// 引擎内自绘报错界面: 带保存日志/返回主菜单按钮, 双端统一
+		try
+		{
+			backend.ErrorReport.show("YukiEngine 崩溃 / Crash", shortMsg);
+		}
+		catch (eAlert:Dynamic) {}
 		#if DISCORD_ALLOWED
 		DiscordClient.shutdown();
 		#end
