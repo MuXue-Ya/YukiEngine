@@ -1007,6 +1007,8 @@ class OptionsState extends MusicBeatState
 		handleBackTouch();
 		handleResetTouch();
 		handleBgImportTouch();
+		#else
+		handleMouseMenu();
 		#end
 
 		// ===== 键盘/手柄 =====
@@ -1361,6 +1363,136 @@ class OptionsState extends MusicBeatState
 							break;
 						}
 					}
+				}
+			}
+		}
+	}
+	#end
+
+	#if !mobile
+	var _mouseDragSlider:MD3Slider = null;
+	var _mouseAdjustCooldown:Float = 0;
+
+	function handleMouseMenu():Void
+	{
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		_mouseAdjustCooldown = Math.max(0, _mouseAdjustCooldown - FlxG.elapsed);
+
+		var refSpr:FlxSprite = (optionCards.length > 0 && optionCards[0] != null) ? optionCards[0] : backBtn;
+		var p:flixel.math.FlxPoint = backend.PcMouseMenu.screenPos(refSpr);
+		var mx:Float = p.x;
+		var my:Float = p.y;
+
+		// 滑条拖动(优先于行选中)
+		if (_mouseDragSlider != null)
+		{
+			if (!FlxG.mouse.pressed)
+				_mouseDragSlider = null;
+			else
+			{
+				_mouseDragSlider.applyFromTouch(mx);
+				return;
+			}
+		}
+
+		if (FlxG.mouse.justPressed)
+		{
+			// 顶部右侧按钮: 返回 / 导入背景 / 重置当前项
+			if (backend.PcMouseMenu.overPos(mx, my, backBtn)) { goBack(); return; }
+			if (backend.PcMouseMenu.overPos(mx, my, resetBtn)) { resetOption(); return; }
+			if (bgImportBtn != null && backend.PcMouseMenu.overPos(mx, my, bgImportBtn)) { browseBackground(); return; }
+
+			// 左侧分类
+			if (catTexts != null)
+			{
+				for (i in 0...catTexts.members.length)
+				{
+					var ct = catTexts.members[i];
+					if (ct == null || !ct.visible) continue;
+					if (mx >= leftX - 6 && mx <= leftX + leftW + 6 && my >= ct.y - 10 && my <= ct.y + ct.height + 10)
+					{
+						FlxG.sound.play(Paths.sound('scrollMenu'), 0.6);
+						switchCategory(i);
+						return;
+					}
+				}
+			}
+
+			// 右侧选项行
+			for (i in 0...optionCards.length)
+			{
+				var card:FlxSprite = optionCards[i];
+				if (card == null || !card.visible) continue;
+				if (!backend.PcMouseMenu.overPos(mx, my, card, 4)) continue;
+
+				if (nextAccept > 0) return;
+				if (i != curSelected) changeSelection(i - curSelected);
+
+				// 滑条区域命中: 开始拖动滑条
+				if (sliders != null && i < sliders.length && sliders[i] != null)
+				{
+					var sl:MD3Slider = sliders[i];
+					var cy:Float = sl.y + 5;
+					if (mx >= sl.x - 24 && mx <= sl.x + 304 && my >= cy - 26 && my <= cy + 26)
+					{
+						_mouseDragSlider = sl;
+						sl.applyFromTouch(mx);
+						return;
+					}
+				}
+				// 开关区域命中: 直接 toggle
+				if (switches != null && i < switches.length && switches[i] != null)
+				{
+					var sw = switches[i];
+					if (mx >= sw.x - 10 && mx <= sw.x + 74 && my >= sw.y - 10 && my <= sw.y + 42)
+					{
+						acceptOption();
+						return;
+					}
+				}
+
+				var opt:Option = (i < optionsArray.length) ? optionsArray[i] : null;
+				if (opt != null)
+				{
+					if (opt.type == 'bool') acceptOption();
+					else if (opt.type == 'string') stepValue(1);
+					else if (opt.type == 'int' || opt.type == 'float' || opt.type == 'percent')
+						stepValue((mx < card.x + card.width * 0.5) ? -1 : 1);
+				}
+				return;
+			}
+		}
+		else if (FlxG.mouse.pressed)
+		{
+			// 鼠标按住左右方向微调数值
+			var curOpt:Option = optionsArray[curSelected];
+			if (_mouseAdjustCooldown <= 0 && curOpt != null
+				&& (curOpt.type == 'int' || curOpt.type == 'float' || curOpt.type == 'percent'))
+			{
+				for (i in 0...optionCards.length)
+				{
+					var card:FlxSprite = optionCards[i];
+					if (card != null && card.visible && i == curSelected && backend.PcMouseMenu.overPos(mx, my, card, 4))
+					{
+						stepValue((mx < card.x + card.width * 0.5) ? -1 : 1);
+						_mouseAdjustCooldown = 0.15;
+						return;
+					}
+				}
+			}
+		}
+		else if (FlxG.mouse.justMoved && nextAccept <= 0)
+		{
+			// 悬停高亮选项行
+			for (i in 0...optionCards.length)
+			{
+				var card:FlxSprite = optionCards[i];
+				if (card == null || !card.visible) continue;
+				if (backend.PcMouseMenu.overPos(mx, my, card, 2))
+				{
+					if (i != curSelected) changeSelection(i - curSelected);
+					return;
 				}
 			}
 		}

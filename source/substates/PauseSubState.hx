@@ -326,7 +326,57 @@ class PauseSubState extends MusicBeatSubstate
 
 		if (controls.ACCEPT && (cantUnpause <= 0 || !controls.controllerMode))
 			activateCurrent();
+
+		#if !mobile
+		handleMouseMenu();
+		#end
 	}
+
+	#if !mobile
+	function handleMouseMenu():Void
+	{
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		// 鼠标点击事件由子状态相机坐标系判定; pageCam 是 camOther
+		var p:flixel.math.FlxPoint = FlxG.mouse.getScreenPosition(pageCam, flixel.math.FlxPoint.get());
+		var mx:Float = p.x, my:Float = p.y;
+		p.put();
+
+		if (FlxG.mouse.justPressed)
+		{
+			if (backBtn != null && backBtn.visible && mx >= backBtn.x - 8 && mx <= backBtn.x + backBtn.width + 8 && my >= backBtn.y - 8 && my <= backBtn.y + backBtn.height + 8)
+			{
+				onBack();
+				return;
+			}
+			for (i in 0...rowCards.length)
+			{
+				var c:FlxSprite = rowCards[i];
+				if (c == null || !c.visible) continue;
+				if (mx >= c.x - 6 && mx <= c.x + c.width + 6 && my >= c.y - 4 && my <= c.y + c.height + 4)
+				{
+					if (i != curSelected) selectTo(i);
+					if (cantUnpause <= 0 || !controls.controllerMode)
+						activateCurrent();
+					return;
+				}
+			}
+		}
+		else if (FlxG.mouse.justMoved)
+		{
+			for (i in 0...rowCards.length)
+			{
+				var c:FlxSprite = rowCards[i];
+				if (c == null || !c.visible) continue;
+				if (mx >= c.x && mx <= c.x + c.width && my >= c.y && my <= c.y + c.height && i != curSelected)
+				{
+					selectTo(i);
+					return;
+				}
+			}
+		}
+	}
+	#end
 
 	// ===== 动作(键盘ACCEPT/虚拟按键共用; 语义=原版) =====
 

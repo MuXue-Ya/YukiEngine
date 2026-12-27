@@ -267,6 +267,8 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 		#if mobile
 		handleTouch(elapsed);
+		#else
+		handleMouseMenu();
 		#end
 
 		if(nextAccept <= 0)
@@ -592,6 +594,63 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		}
 		holdTime = 0;
 	}
+
+	#if !mobile
+	function handleMouseMenu():Void
+	{
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		var cam:flixel.FlxCamera = (rowCards.length > 0 && rowCards[0] != null && rowCards[0].cameras != null && rowCards[0].cameras.length > 0)
+			? rowCards[0].cameras[0] : null;
+		var p:flixel.math.FlxPoint = FlxG.mouse.getScreenPosition(cam, flixel.math.FlxPoint.get());
+		var mx:Float = p.x, my:Float = p.y;
+		p.put();
+
+		if (FlxG.mouse.justPressed)
+		{
+			if (backBtn != null && backBtn.visible && mx >= backBtn.x - 8 && mx <= backBtn.x + backBtn.width + 8 && my >= backBtn.y - 8 && my <= backBtn.y + backBtn.height + 8)
+			{
+				doClose();
+				return;
+			}
+			if (resetBtn != null && resetBtn.visible && mx >= resetBtn.x - 8 && mx <= resetBtn.x + resetBtn.width + 8 && my >= resetBtn.y - 8 && my <= resetBtn.y + resetBtn.height + 8)
+			{
+				resetAll();
+				return;
+			}
+			for (i in 0...rowCards.length)
+			{
+				var c:FlxSprite = rowCards[i];
+				if (c == null || !c.visible) continue;
+				if (mx >= c.x - 4 && mx <= c.x + c.width + 4 && my >= c.y - 4 && my <= c.y + c.height + 4)
+				{
+					selectTo(i);
+					if (nextAccept > 0) return;
+					var opt:GameplayOption = optionsArray[i];
+					if (opt == null) return;
+					if (opt.type == 'bool') toggleBool(i);
+					else if (i < rowDecL.length && rowDecL[i] != null && mx >= rowDecL[i].x - 8 && mx <= rowDecL[i].x + rowDecL[i].width + 8) adjustOption(opt, -1);
+					else if (i < rowDecR.length && rowDecR[i] != null && mx >= rowDecR[i].x - 8 && mx <= rowDecR[i].x + rowDecR[i].width + 8) adjustOption(opt, 1);
+					else adjustOption(opt, 1);
+					return;
+				}
+			}
+		}
+		else if (FlxG.mouse.justMoved && nextAccept <= 0)
+		{
+			for (i in 0...rowCards.length)
+			{
+				var c:FlxSprite = rowCards[i];
+				if (c == null || !c.visible) continue;
+				if (mx >= c.x && mx <= c.x + c.width && my >= c.y && my <= c.y + c.height && i != curSelected)
+				{
+					selectTo(i);
+					return;
+				}
+			}
+		}
+	}
+	#end
 
 	function changeSelection(change:Int = 0)
 	{

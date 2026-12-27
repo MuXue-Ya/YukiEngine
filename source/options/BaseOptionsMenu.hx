@@ -177,6 +177,15 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		);
 		#end
 
+		#if !mobile
+		handleMouseMenu();
+		if (bindingKey)
+		{
+			bindingKeyUpdate(elapsed);
+			return;
+		}
+		#end
+
 		if(bindingKey)
 		{
 			bindingKeyUpdate(elapsed);
@@ -497,6 +506,58 @@ class BaseOptionsMenu extends MusicBeatSubstate
 			}
 		}
 	}
+
+	#if !mobile
+	function handleMouseMenu():Void
+	{
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		if (optionsArray == null || optionsArray.length == 0) return;
+
+		var refSpr:FlxSprite = (optionCards.length > 0 && optionCards[0] != null) ? optionCards[0] : null;
+		var p:flixel.math.FlxPoint = backend.PcMouseMenu.screenPos(refSpr);
+		var mx:Float = p.x, my:Float = p.y;
+		p.put();
+
+		if (FlxG.mouse.justPressed && nextAccept <= 0)
+		{
+			// 先检查当前选中行右侧按钮 / 复选框
+			for (i in 0...optionCards.length)
+			{
+				var card:FlxSprite = optionCards[i];
+				if (card == null || !card.visible || card.width < 20) continue;
+				if (!backend.PcMouseMenu.overPos(mx, my, card, 4)) continue;
+				if (i != curSelected) changeSelection(i - curSelected);
+				if (nextAccept > 0 || bindingKey) return;
+				touchAcceptFlag = false;
+				touchValueFlag = 0;
+				var opt:Option = optionsArray[i];
+				if (opt == null) return;
+				if (opt.type == 'bool' || opt.type == 'keybind')
+					touchAcceptFlag = true;
+				else
+				{
+					// 左半边减 / 右半边加
+					touchValueFlag = (mx < card.x + card.width * 0.55) ? -1 : 1;
+				}
+				return;
+			}
+		}
+		else if (FlxG.mouse.justMoved && !bindingKey && nextAccept <= 0)
+		{
+			for (i in 0...optionCards.length)
+			{
+				var card:FlxSprite = optionCards[i];
+				if (card == null || !card.visible || card.width < 20) continue;
+				if (backend.PcMouseMenu.overPos(mx, my, card, 2) && i != curSelected)
+				{
+					changeSelection(i - curSelected);
+					return;
+				}
+			}
+		}
+	}
+	#end
 
 	function closeBinding()
 	{

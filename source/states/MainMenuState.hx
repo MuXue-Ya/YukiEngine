@@ -316,6 +316,11 @@ class MainMenuState extends MusicBeatState
 
 		if (!selectedSomethin)
 		{
+			#if !mobile
+			handleMouseMenu();
+			if (selectedSomethin) { super.update(elapsed); return; }
+			#end
+
 			// 屏幕触控: 点卡片=选中, 再点已选中=确认, 上下滑动=换选
 			TouchMenuUtil.update(cards, curSelected, changeItem, function(i:Int) changeItem(i - curSelected), acceptItem);
 
@@ -349,6 +354,32 @@ class MainMenuState extends MusicBeatState
 
 		super.update(elapsed);
 	}
+
+	#if !mobile
+	function handleMouseMenu():Void
+	{
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		for (i in 0...cards.length)
+		{
+			var c:FlxSprite = cards[i];
+			if (c == null || !c.exists) continue;
+			if (backend.PcMouseMenu.overIn(c, 4))
+			{
+				if (i != curSelected && FlxG.mouse.justMoved) changeItem(i - curSelected);
+				if (FlxG.mouse.justPressed)
+				{
+					acceptItem();
+					return;
+				}
+			}
+		}
+		if (donateText != null && backend.PcMouseMenu.overIn(donateText, 10) && FlxG.mouse.justPressed)
+		{
+			CoolUtil.browserLoad('https://github.com/MuXue-Ya/YukiEngine');
+		}
+	}
+	#end
 
 	#if mobile
 	function handleDonateTouch():Void

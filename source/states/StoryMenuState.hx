@@ -332,6 +332,9 @@ class StoryMenuState extends MusicBeatState
 			// 上下滑动换周目(同选曲页手势), 点按=选中/再点=开始
 			TouchMenuUtil.update(rowCards, curWeek, touchChangeWeek, touchSelectWeek, touchAcceptWeek);
 			handleTouch();
+			#else
+			handleMouseMenu();
+			if (movedBack || selectedWeek) { super.update(elapsed); return; }
 			#end
 		}
 
@@ -422,6 +425,45 @@ class StoryMenuState extends MusicBeatState
 		if (!weekIsLocked(loadedWeeks[curWeek].fileName)) selectWeek();
 		else FlxG.sound.play(Paths.sound('cancelMenu'));
 	}
+
+	#if !mobile
+	function handleMouseMenu():Void
+	{
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		// 滚轮切换周目
+		if (FlxG.mouse.wheel != 0) touchChangeWeek(FlxG.mouse.wheel > 0 ? -1 : 1);
+
+		if (FlxG.mouse.justPressed)
+		{
+			if (backend.PcMouseMenu.overIn(backBtn)) { FlxG.sound.play(Paths.sound('cancelMenu')); movedBack = true; MusicBeatState.switchState(new MainMenuState()); return; }
+			if (backend.PcMouseMenu.overIn(diffLBtn)) { changeDifficulty(-1); FlxG.sound.play(Paths.sound('scrollMenu')); return; }
+			if (backend.PcMouseMenu.overIn(diffRBtn)) { changeDifficulty(1); FlxG.sound.play(Paths.sound('scrollMenu')); return; }
+			if (backend.PcMouseMenu.overIn(changersBtn)) { persistentUpdate = false; openSubState(new GameplayChangersSubstate()); return; }
+			if (backend.PcMouseMenu.overIn(startBtn)) { touchAcceptWeek(); return; }
+			for (i in 0...rowCards.length)
+			{
+				var c:FlxSprite = rowCards[i];
+				if (c == null || !c.visible) continue;
+				if (backend.PcMouseMenu.overIn(c, 4))
+				{
+					if (i != curWeek) touchSelectWeek(i);
+					else touchAcceptWeek();
+					return;
+				}
+			}
+		}
+		else if (FlxG.mouse.justMoved)
+		{
+			for (i in 0...rowCards.length)
+			{
+				var c:FlxSprite = rowCards[i];
+				if (c == null || !c.visible) continue;
+				if (backend.PcMouseMenu.overIn(c, 2) && i != curWeek) { touchSelectWeek(i); return; }
+			}
+		}
+	}
+	#end
 
 	#if mobile
 	function hitRect(tx:Float, ty:Float, spr:FlxSprite, pad:Float = 6):Bool

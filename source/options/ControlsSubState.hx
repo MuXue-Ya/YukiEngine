@@ -279,6 +279,9 @@ class ControlsSubState extends MusicBeatSubstate
 
 		if(!binding)
 		{
+			#if !mobile
+			if (handleMouseMenu()) { super.update(elapsed); return; }
+			#end
 			if(controls.BACK)
 			{
 				close();
@@ -451,6 +454,69 @@ class ControlsSubState extends MusicBeatSubstate
 		}
 		super.update(elapsed);
 	}
+
+	#if !mobile
+	function handleMouseMenu():Bool
+	{
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		if (grpOptions == null || grpOptions.members == null) return false;
+
+		// 改键状态右键取消
+		if (binding)
+		{
+			if (FlxG.mouse.justPressedRight) closeBinding();
+			return false;
+		}
+
+		if (!FlxG.mouse.justPressed) return false;
+		var row0:Alphabet = (grpOptions.members.length > 0) ? grpOptions.members[0] : null;
+		var cam:flixel.FlxCamera = (row0 != null && row0.cameras != null && row0.cameras.length > 0) ? row0.cameras[0] : null;
+		var p:flixel.math.FlxPoint = FlxG.mouse.getScreenPosition(cam, flixel.math.FlxPoint.get());
+		var mx:Float = p.x, my:Float = p.y;
+		p.put();
+
+		for (i in 0...grpOptions.members.length)
+		{
+			var it:Alphabet = grpOptions.members[i];
+			if (it == null || !it.exists || !it.alive) continue;
+			var w:Float = Math.max(200, it.width + 120);
+			var h:Float = Math.max(46, it.height + 18);
+			if (mx >= it.x - 60 && mx <= it.x - 60 + w + 120 && my >= it.y - 12 && my <= it.y + h)
+			{
+				curSelected = i;
+				updateText(0);
+				if (curSelected >= 0 && curSelected < curOptions.length && options[curOptions[curSelected]][1] != defaultKey)
+					startRebind();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	function startRebind():Void
+	{
+		bindingBlack = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
+		bindingBlack.scale.set(FlxG.width, FlxG.height);
+		bindingBlack.updateHitbox();
+		bindingBlack.alpha = 0;
+		FlxTween.tween(bindingBlack, {alpha: 0.6}, 0.35, {ease: FlxEase.linear});
+		add(bindingBlack);
+
+		bindingText = new Alphabet(FlxG.width / 2, 160, "Rebinding " + options[curOptions[curSelected]][3], false);
+		bindingText.alignment = CENTERED;
+		add(bindingText);
+
+		bindingText2 = new Alphabet(FlxG.width / 2, 340, "Hold ESC to Cancel\nHold Backspace to Delete", true);
+		bindingText2.alignment = CENTERED;
+		add(bindingText2);
+
+		binding = true;
+		holdingEsc = 0;
+		ClientPrefs.toggleVolumeKeys(false);
+		FlxG.sound.play(Paths.sound('scrollMenu'));
+	}
+	#end
 
 	function closeBinding()
 	{

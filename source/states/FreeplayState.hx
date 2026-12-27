@@ -942,11 +942,56 @@ class FreeplayState extends MusicBeatState
 		handlePanelTouch();
 		// 屏幕触控选歌: 点卡片=选中, 再点已选中=开始
 		TouchMenuUtil.update(cards, curSelected, function(i:Int) changeSelection(i, false), function(i:Int) changeSelection(i - curSelected, false), startSong);
+		#else
+		handleMouseMenu();
 		#end
 
 		updateCards(elapsed);
 		super.update(elapsed);
 	}
+
+	#if !mobile
+	function handleMouseMenu():Void
+	{
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		if (missingTextBG != null && missingTextBG.visible) return;
+		if (player != null && player.playingMusic) return;
+
+		if (FlxG.mouse.wheel != 0) changeSelection(-FlxG.mouse.wheel, false);
+
+		if (FlxG.mouse.justPressed)
+		{
+			if (backBtn != null && backend.PcMouseMenu.overIn(backBtn)) { doBack(); return; }
+			if (diffLBtn != null && backend.PcMouseMenu.overIn(diffLBtn)) { changeDiff(-1); _updateSongLastDifficulty(); return; }
+			if (diffRBtn != null && backend.PcMouseMenu.overIn(diffRBtn)) { changeDiff(1); _updateSongLastDifficulty(); return; }
+			if (listenBtn != null && backend.PcMouseMenu.overIn(listenBtn)) { toggleListen(); return; }
+			if (resetBtn != null && backend.PcMouseMenu.overIn(resetBtn)) { openResetScore(); return; }
+			if (playBtn != null && backend.PcMouseMenu.overIn(playBtn)) { startSong(); return; }
+			if (changersBtn != null && backend.PcMouseMenu.overIn(changersBtn)) { openChangers(); return; }
+			for (i in 0...cards.length)
+			{
+				var c:FlxSprite = cards[i];
+				if (c == null || !c.exists || !c.visible) continue;
+				if (backend.PcMouseMenu.overIn(c, 4))
+				{
+					if (i != curSelected) changeSelection(i - curSelected, false);
+					else startSong();
+					return;
+				}
+			}
+		}
+		else if (FlxG.mouse.justMoved)
+		{
+			for (i in 0...cards.length)
+			{
+				var c:FlxSprite = cards[i];
+				if (c == null || !c.exists || !c.visible) continue;
+				if (backend.PcMouseMenu.overIn(c, 2) && i != curSelected) { changeSelection(i - curSelected, false); return; }
+			}
+		}
+	}
+	#end
 
 	override function destroy():Void
 	{

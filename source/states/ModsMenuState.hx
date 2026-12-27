@@ -356,6 +356,15 @@ class ModsMenuState extends MusicBeatState
 			controls.controllerMode = false;
 			if(!FlxG.mouse.visible) FlxG.mouse.visible = true;
 		}
+
+		#if !mobile
+		// PC: 鼠标移动/点击时始终保证光标可见与 controllerMode 切换
+		if (FlxG.mouse.justMoved || FlxG.mouse.justPressed)
+		{
+			controls.controllerMode = false;
+			FlxG.mouse.visible = true;
+		}
+		#end
 		
 		if(controls.controllerMode != _lastControllerMode)
 		{

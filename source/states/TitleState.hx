@@ -158,7 +158,11 @@ class TitleState extends MusicBeatState
 			StoryMenuState.weekCompleted = FlxG.save.data.weekCompleted;
 		}
 
+		#if mobile
 		FlxG.mouse.visible = false;
+		#else
+		FlxG.mouse.visible = true;
+		#end
 		#if FREEPLAY
 		MusicBeatState.switchState(new FreeplayState());
 		#elseif CHARTING
@@ -358,6 +362,8 @@ class TitleState extends MusicBeatState
 				pressedEnter = true;
 			}
 		}
+		#else
+		if (FlxG.mouse.justPressed) pressedEnter = true;
 		#end
 
 		var gamepad:FlxGamepad = FlxG.gamepads.lastActive;

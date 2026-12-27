@@ -16,7 +16,8 @@ class MD3Slider extends FlxSpriteGroup
 	public var decimals:Int = 1;
 	public var value:Float = 0;
 	public var onChange:Void->Void = null;
-	public var dragging(default, null):Bool = false;
+	public var dragging(get, set):Bool;
+	var _dragging:Bool = false;
 
 	var fill:FlxSprite;
 	var knob:FlxSprite;
@@ -64,6 +65,25 @@ class MD3Slider extends FlxSpriteGroup
 
 	override function update(elapsed:Float)
 	{
+		#if !mobile
+		// PC 鼠标拖动滑条(支持在 OptionsState 之外直接使用本滑条的界面)
+		if (visible)
+		{
+			var cam:flixel.FlxCamera = (cameras != null && cameras.length > 0) ? cameras[0] : null;
+			var p:flixel.math.FlxPoint = FlxG.mouse.getScreenPosition(cam, flixel.math.FlxPoint.get());
+			if (FlxG.mouse.justPressed && overSlider(p.x, p.y))
+			{
+				_mouseDragging = true;
+				applyFromTouch(p.x);
+			}
+			if (_mouseDragging)
+			{
+				if (FlxG.mouse.pressed) applyFromTouch(p.x);
+				else _mouseDragging = false;
+			}
+			p.put();
+		}
+		#end
 		#if mobile
 		for (touch in FlxG.touches.list)
 		{
@@ -89,6 +109,16 @@ class MD3Slider extends FlxSpriteGroup
 		#end
 		super.update(elapsed);
 	}
+	var _mouseDragging:Bool = false;
+
+	function get_dragging():Bool
+		return _dragging || _mouseDragging;
+
+	function set_dragging(v:Bool):Bool
+	{
+		if (!v) _mouseDragging = false;
+		return _dragging = v;
+	}
 
 	function overSlider(tx:Float, ty:Float):Bool
 	{
@@ -96,7 +126,7 @@ class MD3Slider extends FlxSpriteGroup
 		return (tx >= this.x - 24 && tx <= this.x + trackW + 24 && ty >= cy - 26 && ty <= cy + 26);
 	}
 
-	function applyFromTouch(tx:Float):Void
+	public function applyFromTouch(tx:Float):Void
 	{
 		var frac:Float = (tx - this.x) / trackW;
 		if (frac < 0) frac = 0;
