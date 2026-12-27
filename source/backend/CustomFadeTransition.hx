@@ -57,7 +57,8 @@ class CustomFadeTransition extends MusicBeatSubstate {
 		{
 			if (FlxG.cameras.list.indexOf(transCam) < 0)
 				FlxG.cameras.add(transCam, false);
-			cameras = [transCam];
+			if (cameras == null || cameras.length != 1 || cameras[0] != transCam)
+				cameras = [transCam];
 		}
 		super.update(elapsed);
 

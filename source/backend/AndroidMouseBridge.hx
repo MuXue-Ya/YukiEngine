@@ -22,6 +22,7 @@ class AndroidMouseBridge
 	static var _inList:Bool = false;
 	static var _inited:Bool = false;
 	static var _wasDown:Bool = false;
+	static var _lastState:flixel.FlxState = null;
 
 	public static function init():Void
 	{
@@ -66,6 +67,17 @@ class AndroidMouseBridge
 		try
 		{
 			if (FlxG.touches == null) return;
+			// 场景切换时清空残留按下状态, 防止旧触点卡成"一直按住"
+			if (FlxG.state != _lastState)
+			{
+				_lastState = FlxG.state;
+				_wasDown = false;
+				if (_touch != null)
+				{
+					removeFromList();
+					_touch.input.reset();
+				}
+			}
 			var noMenu:Bool = inGameplayNoMenu();
 
 			// 指针显隐: 菜单/暂停界面显示, 打歌实战隐藏; 光标位置跟随鼠标
