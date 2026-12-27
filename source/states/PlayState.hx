@@ -4086,6 +4086,11 @@ class PlayState extends MusicBeatState
 			}
 		}
 
+		// KPS 小键盘高亮/长条直接用判定同一份 holdStates(手机多指与判定一致)
+		if (kpsCounter != null)
+			for (i in 0...keysArray.length)
+				kpsCounter.setHeld(i, holdStates[i]);
+
 		// TO DO: Find a better way to handle controller inputs, this should work for now
 		if(controls.controllerMode && anyPressed)
 			for (i in 0...keysArray.length)
