@@ -94,6 +94,7 @@ class Main extends Sprite
 		{
 			MobileUtil.updateInputMethod();
 		});
+		backend.AndroidMouseBridge.init();
 
 		// 性能探测点: 默认关闭(只保留崩溃处理器写 crash/*.txt), 关闭时不注册每帧信号
 		backend.PerfProbe.init();
