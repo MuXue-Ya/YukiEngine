@@ -82,16 +82,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          gh release view pc-latest >/dev/null 2>&1 || gh release create pc-latest \
-            --title "YukiEngine PC (Windows x64 最新构建)" \
-            --notes "电脑版自动构建；下载 YukiEngine-PC-Windows-x64.zip 解压即玩（已内置视频播放库）。" \
-            --prerelease
+          gh release view pc-latest >/dev/null 2>&1 || gh release create pc-latest --title "YukiEngine PC (Windows x64 最新构建)" --notes "电脑版自动构建；下载 YukiEngine-PC-Windows-x64.zip 解压即玩（已内置视频播放库）。" --prerelease || true
           gh release upload pc-latest YukiEngine-PC-Windows-x64.zip YukiEngine-PC-Windows-x64.zip.sha256 --clobber
-          gh release edit pc-latest --notes "电脑版最新自动构建。
-
-- 提交: ${{ github.sha }}
-- 说明: 解压 ZIP 后直接运行 YukiEngine.exe（不要只把 exe 单独复制出来）。
-- mod 放进解压目录下的 mods/ 文件夹即可。
-- SHA-256 与文件大小见下方附件说明或 sha256 文件。
-
-$(cat YukiEngine-PC-Windows-x64.zip.sha256)" --prerelease
+          {
+            echo "电脑版最新自动构建（提交 ${{ github.sha }}）。"
+            echo ""
+            echo "- 解压 ZIP 后直接运行 YukiEngine.exe（不要只把 exe 单独复制出来）。"
+            echo "- mod 放进解压目录下的 mods/ 文件夹即可。"
+            echo "- 已内置 VLC 视频解码库与 LuaJIT。"
+            echo ""
+            echo "SHA-256 与校验文件见 sha256 附件："
+            cat YukiEngine-PC-Windows-x64.zip.sha256
+          } > release-notes.md
+          gh release edit pc-latest --notes-file release-notes.md --prerelease
