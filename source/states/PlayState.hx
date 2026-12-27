@@ -666,6 +666,13 @@ class PlayState extends MusicBeatState
 		updateScore(false);
 		uiGroup.add(scoreTxt);
 
+		// 脚本功能: KPS 统计面板(勾选后显示在右下角)
+		if (ClientPrefs.data.scriptFeaturesKpsCounter)
+		{
+			kpsCounter = new backend.KpsCounter();
+			uiGroup.add(kpsCounter);
+		}
+
 		botplayTxt = new FlxText(400, timeBar.y + 55, FlxG.width - 800, "猫娘替你打喵", 32);
 		botplayTxt.setFormat(Paths.font("zhongwen.ttf"), 32, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		botplayTxt.scrollFactor.set();
@@ -1906,6 +1913,13 @@ class PlayState extends MusicBeatState
 				var daNoteData:Int = Std.int(songNotes[1] % 4);
 				var gottaHitNote:Bool = section.mustHitSection;
 				if (songNotes[1] > 3) gottaHitNote = !section.mustHitSection;
+
+				// 脚本功能: 游玩对手谱面(镜像) —— 玩家与对手互换, 轨道同时左右翻转让图案可打
+				if (ClientPrefs.data.scriptFeaturesOpponentMode)
+				{
+					gottaHitNote = !gottaHitNote;
+					daNoteData = 3 - daNoteData;
+				}
 
 				chartTimes.push(daStrumTime);
 				chartDataI.push(daNoteData);
@@ -3547,6 +3561,8 @@ class PlayState extends MusicBeatState
 	public var comboGroup:FlxSpriteGroup;
 	// Stores HUD Objects in a Group
 	public var uiGroup:FlxSpriteGroup;
+	// 脚本功能: KPS 统计面板
+	public var kpsCounter:backend.KpsCounter;
 	// Stores Note Objects in a Group
 	public var noteGroup:FlxTypedGroup<FlxBasic>;
 
@@ -3983,6 +3999,8 @@ class PlayState extends MusicBeatState
 			spr.playAnim('pressed');
 			spr.resetAnim = 0;
 		}
+		// 脚本功能: KPS 统计
+		if (kpsCounter != null) kpsCounter.onKeyPress(key);
 		callOnScripts('onKeyPress', [key]);
 	}
 
@@ -4104,6 +4122,11 @@ class PlayState extends MusicBeatState
 					}
 				}
 			}
+
+			// 脚本功能: 空格动作 —— 按空格让玩家角色做一次当前动作
+			if (ClientPrefs.data.scriptFeaturesSpaceAction && FlxG.keys.justPressed.SPACE
+				&& boyfriend != null && boyfriend.exists && !cpuControlled)
+				boyfriend.playAnim(boyfriend.getAnimationName(), true);
 
 			if (!anyHeld || endingSong)
 				playerDance();
@@ -4339,6 +4362,9 @@ class PlayState extends MusicBeatState
 
 	function opponentNoteHit(note:Note):Void
 	{
+		// 脚本功能: 角色残影(对手/GF侧)
+		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
+			backend.GhostTrail.onSing(note.gfNote ? gf : dad, Std.int(Math.abs(note.noteData)));
 		if (!hasNoScripts())
 		{
 			var result:Dynamic = callOnLuas('opponentNoteHitPre', [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
@@ -4409,6 +4435,9 @@ class PlayState extends MusicBeatState
 	public function goodNoteHit(note:Note):Void
 	{
 		if(note.wasGoodHit) return;
+		// 脚本功能: 角色残影(玩家侧)
+		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
+			backend.GhostTrail.onSing(boyfriend, Std.int(Math.abs(note.noteData)));
 		if(cpuControlled && note.ignoreNote) return;
 
 		// 图标挤压: 接住箭头解除 miss 静止(lua goodNoteHit)

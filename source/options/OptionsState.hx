@@ -41,7 +41,7 @@ class OptionsState extends MusicBeatState
 	public static var onPlayState:Bool = false;
 
 	// ===== 分类定义 =====
-	var inlineCats:Array<String> = ['视觉效果', '游戏玩法', '图像设置', '其他'];
+	var inlineCats:Array<String> = ['视觉效果', '游戏玩法', '脚本功能', '图像设置', '其他'];
 	var specialCats:Array<String> = ['音符颜色', '按键设置', '延迟与连击校准'];
 	var allCats:Array<String> = [];
 
@@ -145,6 +145,7 @@ class OptionsState extends MusicBeatState
 
 		// 构建3个内嵌分类的选项
 		optionsByCat.set('视觉效果', buildVisuals());
+		optionsByCat.set('脚本功能', buildScriptFeatures());
 		optionsByCat.set('游戏玩法', buildGameplay());
 		optionsByCat.set('图像设置', buildGraphics());
 		optionsByCat.set('其他', buildOther());
@@ -541,6 +542,21 @@ class OptionsState extends MusicBeatState
 	}
 
 	// ==================== 分类与重建 ====================
+
+	// ===== 脚本功能专区: 常用 modchart Lua 的原生化开关(设置后下一首歌生效) =====
+	function buildScriptFeatures():Array<Option>
+	{
+		var ret:Array<Option> = [];
+		ret.push(new Option('角色残影:', "角色唱箭头时在身后生成血条颜色的染色幻影并淡出(原 doubleNoteFade.lua)。下一首歌生效。",
+			'scriptFeaturesGhostTrail', 'bool'));
+		ret.push(new Option('KPS 统计:', "打歌时在屏幕角落显示四键按键次数、每秒按键数(KPS)与总键数。",
+			'scriptFeaturesKpsCounter', 'bool'));
+		ret.push(new Option('空格动作:', "打歌中按空格键让玩家角色做一次当前动作(电脑键盘适用)。",
+			'scriptFeaturesSpaceAction', 'bool'));
+		ret.push(new Option('游玩对手谱面:', "玩家与对手位置互换, 你来打对手的那一侧谱面(镜像模式)。下一首歌生效。",
+			'scriptFeaturesOpponentMode', 'bool'));
+		return ret;
+	}
 
 	function buildOther():Array<Option>
 	{
