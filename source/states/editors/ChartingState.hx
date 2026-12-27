@@ -37,6 +37,10 @@ import objects.HealthIcon;
 import objects.AttachedSprite;
 import objects.Character;
 import substates.Prompt;
+import ui.md3.MD3Theme;
+import ui.md3.MD3Rounded;
+import ui.md3.FrostPanel;
+import ui.md3.MD3EditorSkin;
 
 
 #if sys
@@ -222,9 +226,18 @@ class ChartingState extends MusicBeatState
 		ignoreWarnings = FlxG.save.data.ignoreWarnings;
 		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
+		Paths.fitBackground(bg);
 		bg.scrollFactor.set();
-		bg.color = 0xFF222222;
+		bg.color = MD3Theme.surface;
+		bg.alpha = 0.62;
 		add(bg);
+		var chartTint:FlxSprite = new FlxSprite().makeGraphic(1, 1, MD3Theme.surface);
+		chartTint.scale.set(FlxG.width + 10, FlxG.height + 10);
+		chartTint.updateHitbox();
+		chartTint.screenCenter();
+		chartTint.alpha = 0.32;
+		chartTint.scrollFactor.set();
+		add(chartTint);
 
 		gridLayer = new FlxTypedGroup<FlxSprite>();
 		add(gridLayer);
@@ -274,7 +287,14 @@ class ChartingState extends MusicBeatState
 		if(curSec >= _song.notes.length) curSec = _song.notes.length - 1;
 
 		bpmTxt = new FlxText(1000, 50, 0, "", 16);
+		bpmTxt.setFormat(Paths.font('zhongwen.ttf'), 16, MD3Theme.onSurface);
 		bpmTxt.scrollFactor.set();
+		var bpmBacking:FlxSprite = new FlxSprite(990, 42);
+		bpmBacking.pixels = MD3Rounded.createBitmap(190, 38, MD3Theme.CORNER_SM);
+		bpmBacking.color = MD3Theme.surfaceContainer;
+		bpmBacking.alpha = 0.96;
+		bpmBacking.scrollFactor.set();
+		add(bpmBacking);
 		add(bpmTxt);
 
 		strumLine = new FlxSprite(0, 50).makeGraphic(Std.int(GRID_SIZE * 9), 4);
@@ -307,12 +327,12 @@ class ChartingState extends MusicBeatState
 		add(dummyArrow);
 
 		var tabs = [
-			{name: "Song", label: 'Song'},
-			{name: "Section", label: 'Section'},
-			{name: "Note", label: 'Note'},
-			{name: "Events", label: 'Events'},
-			{name: "Charting", label: 'Charting'},
-			{name: "Data", label: 'Data'},
+			{name: "Song", label: '歌曲'},
+			{name: "Section", label: '小节'},
+			{name: "Note", label: '音符'},
+			{name: "Events", label: '事件'},
+			{name: "Charting", label: '设置'},
+			{name: "Data", label: '数据'},
 		];
 
 		UI_box = new FlxUITabMenu(null, tabs, true);
@@ -321,7 +341,6 @@ class ChartingState extends MusicBeatState
 		UI_box.x = 640 + GRID_SIZE / 2;
 		UI_box.y = 25;
 		UI_box.scrollFactor.set();
-
 		text =
 		"\nLeft/Right - Go to the previous/next section
 		\nUp/Down - Change Conductor's Strum Time with Snapping" +
@@ -336,7 +355,7 @@ class ChartingState extends MusicBeatState
 		for (i in 0...tipTextArray.length) {
 			var tipText:FlxText = new FlxText(UI_box.x, UI_box.y + UI_box.height + 8, 0, tipTextArray[i], 16);
 			tipText.y += i * 12;
-			tipText.setFormat(Paths.font("zhongwen.ttf"), 14, FlxColor.WHITE, LEFT/*, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK*/);
+			tipText.setFormat(Paths.font("zhongwen.ttf"), 14, MD3Theme.onSurfaceVariant, LEFT);
 			//tipText.borderSize = 2;
 			tipText.scrollFactor.set();
 			add(tipText);
@@ -349,6 +368,7 @@ class ChartingState extends MusicBeatState
 		addEventsUI();
 		addChartingUI();
 		addDataUI();
+		MD3EditorSkin.styleTabMenu(UI_box);
 		updateHeads();
 		updateWaveform();
 		//UI_box.selected_tab = 4;
@@ -364,7 +384,8 @@ class ChartingState extends MusicBeatState
 		}
 		lastSong = currentSongName;
 
-		zoomTxt = new FlxText(10, 10, 0, "Zoom: 1 / 1", 16);
+		zoomTxt = new FlxText(10, 10, 0, "缩放: 1 / 1", 16);
+		zoomTxt.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSurface);
 		zoomTxt.scrollFactor.set();
 		add(zoomTxt);
 

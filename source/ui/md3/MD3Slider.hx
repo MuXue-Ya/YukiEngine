@@ -4,103 +4,152 @@ import flixel.FlxG;
 import flixel.FlxSprite;
 import flixel.group.FlxSpriteGroup;
 import flixel.math.FlxMath;
+import flixel.math.FlxPoint;
+import flixel.math.FlxRect;
 
-/**
- * 自绘 MD3 滑动条: 轨道 + 已填充 + 圆形手柄, 触控拖动调值。
- */
+/** MD3 滑条，触摸和鼠标共用相机坐标、步长与数值更新路径。 */
 class MD3Slider extends FlxSpriteGroup
 {
-	public var minV:Float = 0;
-	public var maxV:Float = 1;
-	public var step:Float = 0.1;
-	public var decimals:Int = 1;
-	public var value:Float = 0;
-	public var onChange:Void->Void = null;
-	public var dragging(default, null):Bool = false;
+	public var minV:Float;
+	public var maxV:Float;
+	public var step:Float;
+	public var decimals:Int;
+	public var value:Float;
+	public var onChange:Void->Void;
+	public var dragging(get, set):Bool;
 
+	var track:FlxSprite;
 	var fill:FlxSprite;
 	var knob:FlxSprite;
 	var trackW:Float;
-	var dragTrackedId:Int = -1;
+	var dragTrackedId:Null<Int>;
+	var mouseDragging:Bool = false;
+	var pointerPoint:FlxPoint = FlxPoint.get();
+	var fillRect:FlxRect = new FlxRect();
 
 	public function new(x:Float, y:Float, w:Float, minV:Float, maxV:Float, step:Float, decimals:Int, initial:Float)
 	{
 		super(x, y);
-		this.trackW = w;
-		this.minV = minV; this.maxV = maxV; this.step = step; this.decimals = decimals;
-		var track = new FlxSprite(0, 0);
-		track.pixels = MD3Rounded.createBitmap(Math.round(w), 10, 5);
-		track.color = MD3Theme.outline;
-		fill = new FlxSprite(0, 0);
-		fill.pixels = MD3Rounded.createBitmap(Math.round(w), 10, 5);
+		trackW = Math.max(1, w);
+		this.minV = minV;
+		this.maxV = Math.max(minV, maxV);
+		this.step = step;
+		this.decimals = decimals;
+
+		track = new FlxSprite();
+		track.pixels = MD3Rounded.createBitmap(trackW, 10, 5);
+		track.color = MD3Theme.primaryContainer;
+		fill = new FlxSprite();
+		fill.pixels = MD3Rounded.createBitmap(trackW, 10, 5);
 		fill.color = MD3Theme.primary;
-		knob = new FlxSprite(0, 0);
+		knob = new FlxSprite();
 		knob.pixels = MD3Rounded.createBitmap(24, 24, 12);
 		knob.color = MD3Theme.primary;
-		add(track); add(fill); add(knob);
-		value = initial;
+		add(track);
+		add(fill);
+		add(knob);
+		value = normalized(initial);
 		refresh();
+	}
+
+	function normalized(v:Float):Float
+	{
+		if (!Math.isFinite(v)) v = minV;
+		if (step > 0) v = minV + Math.round((v - minV) / step) * step;
+		return FlxMath.bound(FlxMath.roundDecimal(v, decimals), minV, maxV);
 	}
 
 	public function setValue(v:Float):Void
 	{
-		if (step > 0) v = Math.round(v / step) * step;
-		if (v < minV) v = minV;
-		if (v > maxV) v = maxV;
-		v = flixel.math.FlxMath.roundDecimal(v, decimals);
-		if (v != value) { value = v; refresh(); if (onChange != null) onChange(); }
+		v = normalized(v);
+		if (v == value) return;
+		value = v;
+		refresh();
+		if (onChange != null) onChange();
 	}
 
 	function refresh():Void
 	{
-		var frac:Float = (maxV > minV) ? (value - minV) / (maxV - minV) : 0;
-		if (frac < 0) frac = 0;
-		if (frac > 1) frac = 1;
-		fill.clipRect = flixel.math.FlxRect.get(0, 0, trackW * frac, 10);
-		// 组内子精灵坐标是绝对坐标(add时已偏移), 手柄位置必须加上组偏移, 否则会被画到屏幕最左边
-		knob.x = x + trackW * frac - 12;
-		knob.y = y + 5 - 12;
+		var fraction:Float = maxV > minV ? FlxMath.bound((value - minV) / (maxV - minV), 0, 1) : 0;
+		fillRect.set(0, 0, trackW * fraction, 10);
+		fill.clipRect = fillRect;
+		knob.setPosition(x + trackW * fraction - 12, y - 7);
 	}
 
-	override function update(elapsed:Float)
+	override function update(elapsed:Float):Void
 	{
-		#if mobile
+		if (!visible || alpha <= 0.01)
+		{
+			dragging = false;
+			super.update(elapsed);
+			return;
+		}
+
+		var camera = cameras[0];
+		FlxG.mouse.getScreenPosition(camera, pointerPoint);
+		if (FlxG.mouse.justPressed && dragTrackedId == null && overSlider(pointerPoint.x, pointerPoint.y))
+			mouseDragging = true;
+		if (mouseDragging)
+		{
+			if (FlxG.mouse.pressed) applyFromTouch(pointerPoint.x);
+			else mouseDragging = false;
+		}
+
+		#if FLX_TOUCH
+		var trackedFound:Bool = false;
 		for (touch in FlxG.touches.list)
 		{
-			if (touch.justPressed && overSlider(touch.x, touch.y))
-			{
-				dragging = true;
+			touch.getScreenPosition(camera, pointerPoint);
+			if (dragTrackedId == null && !mouseDragging && touch.justPressed && overSlider(pointerPoint.x, pointerPoint.y))
 				dragTrackedId = touch.touchPointID;
-				applyFromTouch(touch.x);
-			}
-			else if (dragging && touch.touchPointID == dragTrackedId)
+			if (dragTrackedId != null && touch.touchPointID == dragTrackedId)
 			{
-				if (touch.pressed) applyFromTouch(touch.x);
-				if (touch.justReleased) dragging = false;
+				trackedFound = touch.pressed;
+				if (touch.pressed || touch.justReleased) applyFromTouch(pointerPoint.x);
+				if (touch.justReleased) dragTrackedId = null;
 			}
 		}
-		if (dragging)
-		{
-			var still:Bool = false;
-			for (t in FlxG.touches.list)
-				if (t.touchPointID == dragTrackedId && (t.pressed || t.justPressed)) { still = true; break; }
-			if (!still) dragging = false;
-		}
+		if (!trackedFound) dragTrackedId = null;
 		#end
+
+		refresh();
 		super.update(elapsed);
 	}
 
-	function overSlider(tx:Float, ty:Float):Bool
+	function overSlider(px:Float, py:Float):Bool
 	{
-		var cy:Float = this.y + 5;
-		return (tx >= this.x - 24 && tx <= this.x + trackW + 24 && ty >= cy - 26 && ty <= cy + 26);
+		var left:Float = x - cameraScrollX();
+		var top:Float = y - cameraScrollY();
+		return px >= left - 16 && px <= left + trackW + 16 && py >= top - 19 && py <= top + 29;
 	}
 
-	function applyFromTouch(tx:Float):Void
+	inline function cameraScrollX():Float
+		return cameras[0].scroll.x * scrollFactor.x;
+
+	inline function cameraScrollY():Float
+		return cameras[0].scroll.y * scrollFactor.y;
+
+	/** 输入为本控件相机的屏幕横坐标，供既有 OptionsState 调用。 */
+	public function applyFromTouch(px:Float):Void
 	{
-		var frac:Float = (tx - this.x) / trackW;
-		if (frac < 0) frac = 0;
-		if (frac > 1) frac = 1;
-		setValue(minV + frac * (maxV - minV));
+		var fraction:Float = FlxMath.bound((px - x + cameraScrollX()) / trackW, 0, 1);
+		setValue(minV + fraction * (maxV - minV));
+	}
+
+	function get_dragging():Bool
+		return mouseDragging || dragTrackedId != null;
+
+	function set_dragging(v:Bool):Bool
+	{
+		mouseDragging = v;
+		if (!v) dragTrackedId = null;
+		return v;
+	}
+
+	override function destroy():Void
+	{
+		pointerPoint.put();
+		onChange = null;
+		super.destroy();
 	}
 }

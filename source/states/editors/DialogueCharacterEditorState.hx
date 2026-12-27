@@ -16,6 +16,8 @@ import lime.system.Clipboard;
 import objects.TypedAlphabet;
 import cutscenes.DialogueBoxPsych;
 import cutscenes.DialogueCharacter;
+import ui.md3.MD3Theme;
+import ui.md3.MD3EditorSkin;
 
 class DialogueCharacterEditorState extends MusicBeatState
 {
@@ -112,12 +114,14 @@ class DialogueCharacterEditorState extends MusicBeatState
 
 		tipText = new FlxText(10, 10, FlxG.width - 20, TIP_TEXT_MAIN, 8);
 		tipText.setFormat(Paths.font("zhongwen.ttf"), 16, FlxColor.WHITE, RIGHT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		MD3EditorSkin.styleText(tipText, MD3Theme.onSurfaceVariant, 14);
 		tipText.cameras = [camHUD];
 		tipText.scrollFactor.set();
 		add(tipText);
 
 		offsetLoopText = new FlxText(10, 10, 0, '', 32);
 		offsetLoopText.setFormat(Paths.font("zhongwen.ttf"), 32, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		MD3EditorSkin.styleText(offsetLoopText, MD3Theme.secondary, 22);
 		offsetLoopText.cameras = [camHUD];
 		offsetLoopText.scrollFactor.set();
 		add(offsetLoopText);
@@ -125,6 +129,7 @@ class DialogueCharacterEditorState extends MusicBeatState
 
 		offsetIdleText = new FlxText(10, 46, 0, '', 32);
 		offsetIdleText.setFormat(Paths.font("zhongwen.ttf"), 32, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		MD3EditorSkin.styleText(offsetIdleText, MD3Theme.primary, 22);
 		offsetIdleText.cameras = [camHUD];
 		offsetIdleText.scrollFactor.set();
 		add(offsetIdleText);
@@ -132,6 +137,7 @@ class DialogueCharacterEditorState extends MusicBeatState
 
 		animText = new FlxText(10, 22, FlxG.width - 20, '', 8);
 		animText.setFormat(Paths.font("zhongwen.ttf"), 24, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		MD3EditorSkin.styleText(animText, MD3Theme.onSurface, 20);
 		animText.scrollFactor.set();
 		animText.cameras = [camHUD];
 		add(animText);
@@ -187,6 +193,8 @@ class DialogueCharacterEditorState extends MusicBeatState
 		add(UI_mainbox);
 		UI_mainbox.selected_tab_id = 'Character';
 		lastTab = UI_mainbox.selected_tab_id;
+		MD3EditorSkin.styleTabMenu(UI_typebox);
+		MD3EditorSkin.styleTabMenu(UI_mainbox);
 	}
 
 	var leftCheckbox:FlxUICheckBox;

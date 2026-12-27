@@ -213,13 +213,13 @@ class ModsMenuState extends MusicBeatState
 		bgDescription.alpha = FrostPanel.cardAlpha(1.0);
 		add(bgDescription);
 		
-		modDesc = new FlxText(bgDescription.x + 15, bgDescription.y + 15, bgDescription.width - 30, "", 24);
-		modDesc.setFormat(Paths.font("zhongwen.ttf"), 24, MD3Theme.onSurface, LEFT);
+		modDesc = new FlxText(bgDescription.x + 20, bgDescription.y + 18, bgDescription.width - 40, "", MD3Theme.TYPE_BODY);
+		modDesc.setFormat(Paths.font("zhongwen.ttf"), MD3Theme.TYPE_BODY, MD3Theme.onSurface, LEFT);
 		add(modDesc);
 
 		var myHeight = 64;
-		modRestartText = new FlxText(bgDescription.x + 15, bgDescription.y + bgDescription.height - myHeight - 24, bgDescription.width - 30, "* 移动位置或开关此模组后需要重启游戏。", 15);
-		modRestartText.setFormat(Paths.font("zhongwen.ttf"), 15, MD3Theme.onSurfaceVariant, RIGHT);
+		modRestartText = new FlxText(bgDescription.x + 20, bgDescription.y + bgDescription.height - myHeight - 24, bgDescription.width - 40, "* 移动位置或开关此模组后需要重启游戏。", 14);
+		modRestartText.setFormat(Paths.font("zhongwen.ttf"), 14, MD3Theme.onSurfaceVariant, RIGHT);
 		add(modRestartText);
 
 		bgButtons = new FlxSprite(bgDescription.x, bgDescription.y + bgDescription.height - myHeight);
@@ -407,7 +407,7 @@ class ModsMenuState extends MusicBeatState
 						changeSelectedMod(shiftMult);
 					else if(controls.UI_UP_P)
 						changeSelectedMod(-shiftMult);
-					else if(FlxG.mouse.wheel != 0)
+					else if(FlxG.mouse.wheel != 0 && FlxG.mouse.overlaps(bgList))
 						changeSelectedMod(-FlxG.mouse.wheel * shiftMult, true);
 					else if(FlxG.keys.justPressed.HOME || FlxG.keys.justPressed.END ||
 						FlxG.gamepads.anyJustPressed(LEFT_TRIGGER) || FlxG.gamepads.anyJustPressed(RIGHT_TRIGGER))

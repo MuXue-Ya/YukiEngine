@@ -14,7 +14,7 @@ import states.TitleState;
 	public var opponentStrums:Bool = true;
 	public var showFPS:Bool = true;
 	public var frostUI:Bool = true;	// 毛玻璃界面: 菜单卡片半透明磨砂风, 关闭退回实色卡片
-	public var uiTheme:String = '猫耳娘紫';	// 界面配色主题, 见 ui.md3.MD3Theme
+	public var uiTheme:String = '猫耳奶油紫';	// 界面配色主题, 见 ui.md3.MD3Theme
 	public var compatMode:String = '自动';	// mod script compatibility: 自动 / 0.6.3 / 0.7.3 / 1.0.4
 	public var perfDiag:Bool = false;	// 性能诊断: 下一首歌逐帧记录耗时到 debug/perf_log.md, 曲终自动关闭
 	public var flashing:Bool = true;
@@ -199,7 +199,8 @@ class ClientPrefs {
 		if(Main.fpsVar != null)
 			Main.fpsVar.visible = data.showFPS;
 
-		// 恢复界面配色主题(任何界面创建 UI 前都会先走这里)
+		// 恢复界面配色主题并升级旧存档主题名(任何界面创建 UI 前都会先走这里)
+		data.uiTheme = MD3Theme.normalizeName(data.uiTheme);
 		MD3Theme.apply(data.uiTheme);
 
 		#if (!html5 && !switch)

@@ -141,7 +141,7 @@ class MusicBeatState extends FlxUIState
 		super.create();
 
 		if(!skip) {
-			openSubState(new CustomFadeTransition(0.6, true));
+			openSubState(new CustomFadeTransition(ui.md3.MD3Theme.MOTION_MEDIUM, true));
 		}
 		FlxTransitionableState.skipNextTransOut = false;
 		timePassedOnState = 0;
@@ -268,14 +268,15 @@ class MusicBeatState extends FlxUIState
 	// Custom made Trans in
 	public static function startTransition(nextState:FlxState = null)
 	{
+		if (CustomFadeTransition.isSwitching) return;
 		if(nextState == null)
 			nextState = FlxG.state;
 
-		FlxG.state.openSubState(new CustomFadeTransition(0.6, false));
 		if(nextState == FlxG.state)
 			CustomFadeTransition.finishCallback = function() FlxG.resetState();
 		else
 			CustomFadeTransition.finishCallback = function() FlxG.switchState(nextState);
+		FlxG.state.openSubState(new CustomFadeTransition(ui.md3.MD3Theme.MOTION_SHORT, false));
 	}
 
 	public static function getState():MusicBeatState {

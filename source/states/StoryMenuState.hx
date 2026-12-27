@@ -129,24 +129,24 @@ class StoryMenuState extends MusicBeatState
 		add(diffLabel);
 
 		diffChip = new FlxSprite(panelX + 40, panelY + 122);
-		diffChip.pixels = FrostPanel.skin(panelW - 80, 46, 15);
+		diffChip.pixels = FrostPanel.skin(panelW - 80, 52, 18);
 		diffChip.color = MD3Theme.surfaceContainerHigh;
 		diffChip.alpha = FrostPanel.cardAlpha(1.0);
 		add(diffChip);
 
-		diffLBtn = new FlxSprite(panelX + 40, panelY + 122).makeGraphic(46, 46, 0x00000000);
+		diffLBtn = new FlxSprite(panelX + 40, panelY + 122).makeGraphic(52, 52, 0x00000000);
 		add(diffLBtn);
-		diffRBtn = new FlxSprite(panelX + panelW - 86, panelY + 122).makeGraphic(46, 46, 0x00000000);
+		diffRBtn = new FlxSprite(panelX + panelW - 92, panelY + 122).makeGraphic(52, 52, 0x00000000);
 		add(diffRBtn);
 
-		var diffLText:FlxText = new FlxText(panelX + 40, panelY + 133, 46, '<', 20);
+		var diffLText:FlxText = new FlxText(panelX + 40, panelY + 138, 52, '<', 20);
 		diffLText.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.CENTER);
 		add(diffLText);
-		var diffRText:FlxText = new FlxText(panelX + panelW - 86, panelY + 133, 46, '>', 20);
+		var diffRText:FlxText = new FlxText(panelX + panelW - 92, panelY + 138, 52, '>', 20);
 		diffRText.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.CENTER);
 		add(diffRText);
 
-		diffNameText = new FlxText(panelX + 96, panelY + 134, panelW - 192, '', 20);
+		diffNameText = new FlxText(panelX + 96, panelY + 138, panelW - 192, '', 20);
 		diffNameText.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurface, flixel.text.FlxTextAlign.CENTER);
 		add(diffNameText);
 
@@ -184,15 +184,15 @@ class StoryMenuState extends MusicBeatState
 
 		// ===== 左下玩法调整入口(照选曲页) =====
 		changersBtn = new FlxSprite(36, FlxG.height - 70);
-		changersBtn.pixels = FrostPanel.skin(190, 44, 12);
+		changersBtn.pixels = FrostPanel.skin(190, 48, 14);
 		changersBtn.color = MD3Theme.surfaceContainerHigh;
 		changersBtn.alpha = FrostPanel.cardAlpha(1.0);
 		add(changersBtn);
-		changersIcon = new FlxSprite(changersBtn.x + 12, changersBtn.y + 8);
+		changersIcon = new FlxSprite(changersBtn.x + 12, changersBtn.y + 10);
 		changersIcon.pixels = MD3Rounded.createIconSliders(28, 3);
 		changersIcon.color = MD3Theme.onSurface;
 		add(changersIcon);
-		changersText = new FlxText(changersBtn.x + 48, changersBtn.y + 12, 0, '玩法调整', 16);
+		changersText = new FlxText(changersBtn.x + 48, changersBtn.y + 15, 0, '玩法调整', 16);
 		changersText.setFormat(Paths.font('zhongwen.ttf'), 16, MD3Theme.onSurface);
 		add(changersText);
 
@@ -456,6 +456,12 @@ class StoryMenuState extends MusicBeatState
 			{
 				if (!weekIsLocked(loadedWeeks[curWeek].fileName)) selectWeek();
 				else FlxG.sound.play(Paths.sound('cancelMenu'));
+				return;
+			}
+			for (i in 0...rowCards.length)
+			{
+				if (!hitRect(touch.x, touch.y, rowCards[i], 8)) continue;
+				if (i == curWeek) touchAcceptWeek(); else touchSelectWeek(i);
 				return;
 			}
 

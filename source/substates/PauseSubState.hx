@@ -6,6 +6,7 @@ import backend.Song;
 import flixel.addons.transition.FlxTransitionableState;
 
 import flixel.FlxBasic;
+import flixel.math.FlxPoint;
 import flixel.util.FlxStringUtil;
 
 import states.StoryMenuState;
@@ -22,7 +23,7 @@ import ui.md3.FrostPanel;
  *   左=菜单列表(继续/重开/难度/打谱/设置/退出), 右=歌曲信息+计数+评分。
  * 统一版式: 左上页标题+主色短线, 右上子页返回圆钮, 底部操作提示,
  *           行卡片 48 高/圆角 14/行距 58, 与设置页行卡片同规格。
- * 输入: 键盘 + 虚拟按键(方向/A/B); 子页右上返回圆钮。暂停里不用触控(子状态触控坐标不可靠)。
+ * 输入: 键盘、手柄、虚拟按键和直接点按，共用 camOther 屏幕坐标。
  * 关键修复: 子状态内 sprites 默认仍渲染在 camGame(游戏相机,带滚动/缩放)上,
  *          必须显式把每个成员挂到 camOther(恒等相机) —— applyCamAll(), 否则面板跟随相机偏移。
  */
@@ -42,6 +43,10 @@ class PauseSubState extends MusicBeatSubstate
 
 	// ===== MD3 元素 =====
 	var pageCam:FlxCamera;
+	var pointerPoint:FlxPoint = FlxPoint.get();
+	var rowMembers:Array<Array<FlxBasic>> = [];
+	var firstVisibleRow:Int = 0;
+	var leaving:Bool = false;
 	var bg:FlxSprite;
 	var titleText:FlxText;
 	var badgeCard:FlxSprite;
@@ -81,7 +86,8 @@ class PauseSubState extends MusicBeatSubstate
 
 	override function create()
 	{
-		pageCam = FlxG.cameras.list[FlxG.cameras.list.length - 1];	// camOther(恒等,透明) —— 必须在加虚拟按键相机之前取
+		pageCam = PlayState.instance != null ? PlayState.instance.camOther : FlxG.camera;
+		cameras = [pageCam];
 
 		// 保险: 强制主状态进入暂停(万一有路径绕过 openPauseMenu 的设置)
 		if (PlayState.instance != null)
@@ -163,18 +169,18 @@ class PauseSubState extends MusicBeatSubstate
 		add(rightCap);
 		buildInfoPanel();
 
-		hintText = MD3Page.hint(this, '↑↓ 选择 · A 确认 · B 继续/返回', FlxG.height - 44);
+		hintText = MD3Page.hint(this, '点击操作 · ↑↓ 选择 · 确认执行 · 返回继续', FlxG.height - 44);
 
 		// 谱面加载失败浮层(原版语义, 加在面板之上)
-		missingTextBG = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
+		missingTextBG = new FlxSprite().makeGraphic(1, 1, MD3Theme.surfaceContainer);
 		missingTextBG.scale.set(FlxG.width, FlxG.height);
 		missingTextBG.updateHitbox();
-		missingTextBG.alpha = 0.6;
+		missingTextBG.alpha = 0.98;
 		missingTextBG.visible = false;
 		add(missingTextBG);
 
 		missingText = new FlxText(50, 0, FlxG.width - 100, '', 24);
-		missingText.setFormat(Paths.font("zhongwen.ttf"), 24, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		missingText.setFormat(Paths.font("zhongwen.ttf"), 20, MD3Theme.onSurface, CENTER);
 		missingText.scrollFactor.set();
 		missingText.visible = false;
 		add(missingText);
@@ -259,16 +265,19 @@ class PauseSubState extends MusicBeatSubstate
 
 	function onBack():Void
 	{
+		if (leaving) return;
 		if (curPage != 0) { FlxG.sound.play(Paths.sound('cancelMenu')); backend.PerfProbe.log('[暂停] back->主列表'); goMainList(); return; }
 		backend.PerfProbe.log('[暂停] close 原因=BACK/继续');
+		leaving = true;
 		close();
 	}
 
 	var holdTime:Float = 0;
-	var cantUnpause:Float = 0.1;
+	var cantUnpause:Float = 0.18;
 	var heartbeatT:Float = 0;
 	override function update(elapsed:Float)
 	{
+		if (leaving) return;
 		// D2: 心跳降为 10s 一次 —— 原本每秒写日志并带动每 2s 落盘, 暂停菜单挂机时是周期性 I/O
 		heartbeatT += elapsed;
 		if (heartbeatT >= 10)
@@ -285,6 +294,19 @@ class PauseSubState extends MusicBeatSubstate
 			pauseMusic.volume += 0.01 * elapsed;
 
 		super.update(elapsed);
+		if (cantUnpause > 0) return;
+		if (missingText.visible)
+		{
+			var dismiss:Bool = controls.BACK || controls.ACCEPT || FlxG.mouse.justPressed;
+			for (touch in FlxG.touches.list) if (touch.justPressed) dismiss = true;
+			if (dismiss)
+			{
+				missingText.visible = false;
+				missingTextBG.visible = false;
+			}
+			return;
+		}
+		if (handlePointer()) return;
 
 		#if android
 		if (FlxG.android.justReleased.BACK) { onBack(); return; }
@@ -324,8 +346,64 @@ class PauseSubState extends MusicBeatSubstate
 		if (controls.UI_DOWN_P)
 			changeSelection(1);
 
-		if (controls.ACCEPT && (cantUnpause <= 0 || !controls.controllerMode))
+		if (controls.ACCEPT && cantUnpause <= 0)
 			activateCurrent();
+	}
+
+
+	function handlePointer():Bool
+	{
+		#if !mobile
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		#end
+		FlxG.mouse.getScreenPosition(pageCam, pointerPoint);
+		if (FlxG.mouse.wheel != 0 && pointerPoint.x >= LEFT_X && pointerPoint.x <= LEFT_X + LEFT_W
+			&& pointerPoint.y >= PANEL_Y && pointerPoint.y <= PANEL_Y + PANEL_H)
+			changeSelection(FlxG.mouse.wheel > 0 ? -1 : 1);
+		if (FlxG.mouse.justPressed && handleTap(pointerPoint.x, pointerPoint.y)) return true;
+		for (touch in FlxG.touches.list)
+		{
+			if (!touch.justPressed) continue;
+			#if mobile
+			if (virtualPad != null && touch.overlaps(virtualPad, pageCam)) continue;
+			#end
+			touch.getScreenPosition(pageCam, pointerPoint);
+			if (handleTap(pointerPoint.x, pointerPoint.y)) return true;
+		}
+		return false;
+	}
+
+	function handleTap(px:Float, py:Float):Bool
+	{
+		if (pointIn(px, py, backBtn))
+		{
+			onBack();
+			return true;
+		}
+		for (i in 0...rowCards.length)
+		{
+			if (!pointIn(px, py, rowCards[i])) continue;
+			if (i != curSelected) selectTo(i);
+			if (menuItems[i] == 'Skip Time')
+			{
+				if (pointIn(px, py, rowDecL[i])) curTime -= 1000;
+				else if (pointIn(px, py, rowDecR[i])) curTime += 1000;
+				else { activateCurrent(); return true; }
+				wrapSkipTime();
+				updateSkipTimeText();
+				FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
+			}
+			else activateCurrent();
+			return true;
+		}
+		return false;
+	}
+
+	function pointIn(px:Float, py:Float, sprite:FlxSprite):Bool
+	{
+		return sprite != null && sprite.visible && px >= sprite.x - 4 && px <= sprite.x + sprite.width + 4
+			&& py >= sprite.y - 4 && py <= sprite.y + sprite.height + 4;
 	}
 
 	// ===== 动作(键盘ACCEPT/虚拟按键共用; 语义=原版) =====
@@ -344,6 +422,7 @@ class PauseSubState extends MusicBeatSubstate
 				var poop = Highscore.formatSong(name, curSelected);
 				PlayState.SONG = Song.loadFromJson(poop, name);
 				PlayState.storyDifficulty = curSelected;
+				leaving = true;
 				MusicBeatState.resetState();
 				FlxG.sound.music.volume = 0;
 				PlayState.changedDifficulty = true;
@@ -359,6 +438,8 @@ class PauseSubState extends MusicBeatSubstate
 				missingText.screenCenter(Y);
 				missingText.visible = true;
 				missingTextBG.visible = true;
+				remove(missingTextBG, true); add(missingTextBG);
+				remove(missingText, true); add(missingText);
 				FlxG.sound.play(Paths.sound('cancelMenu'));
 			}
 			return;
@@ -367,6 +448,7 @@ class PauseSubState extends MusicBeatSubstate
 		switch (daSelected)
 		{
 			case "Resume":
+				leaving = true;
 				backend.PerfProbe.log('[暂停] close 原因=继续');
 				close();
 			case 'Change Difficulty':
@@ -380,8 +462,10 @@ class PauseSubState extends MusicBeatSubstate
 				updateBadge();
 				updateInfoPanel();
 			case "Restart Song":
+				leaving = true;
 				restartSong();
 			case "Chart Editor":
+				leaving = true;
 				PlayState.instance.openChartEditor();
 			case "Leave Charting Mode":
 				restartSong();
@@ -403,6 +487,7 @@ class PauseSubState extends MusicBeatSubstate
 				updateBadge();
 				updateInfoPanel();
 			case 'Options':
+				leaving = true;
 				PlayState.instance.paused = true; // For lua
 				PlayState.instance.vocals.volume = 0;
 				MusicBeatState.switchState(new OptionsState());
@@ -414,6 +499,7 @@ class PauseSubState extends MusicBeatSubstate
 				}
 				OptionsState.onPlayState = true;
 			case "Exit to menu":
+				leaving = true;
 				#if DISCORD_ALLOWED DiscordClient.resetClientID(); #end
 				PlayState.deathCounter = 0;
 				PlayState.seenCutscene = false;
@@ -475,7 +561,8 @@ class PauseSubState extends MusicBeatSubstate
 
 	override function destroy()
 	{
-		pauseMusic.destroy();
+		if (pauseMusic != null) pauseMusic.destroy();
+		pointerPoint.put();
 
 		super.destroy();
 	}
@@ -503,6 +590,7 @@ class PauseSubState extends MusicBeatSubstate
 
 	function recolorRows():Void
 	{
+		layoutRows();
 		for (j in 0...rowCards.length)
 		{
 			var sel:Bool = (j == curSelected);
@@ -532,6 +620,8 @@ class PauseSubState extends MusicBeatSubstate
 		}
 		allRowMembers.resize(0);
 		rowCards.resize(0);
+		rowMembers.resize(0);
+		firstVisibleRow = 0;
 		rowLabels.resize(0);
 		rowValues.resize(0);
 		rowSwitches.resize(0);
@@ -545,6 +635,7 @@ class PauseSubState extends MusicBeatSubstate
 
 		for (i in 0...menuItems.length)
 		{
+			var rowStart:Int = allRowMembers.length;
 			var key:String = menuItems[i];
 			var cy:Float = ROW_TOP + i * ROW_PITCH;
 
@@ -617,11 +708,35 @@ class PauseSubState extends MusicBeatSubstate
 				rowDecL.push(null);
 				rowDecR.push(null);
 			}
+			rowMembers.push(allRowMembers.slice(rowStart));
 		}
 
 		curSelected = 0;
 		recolorRows();
 		applyCamAll();
+	}
+
+
+	function layoutRows():Void
+	{
+		var visibleRows:Int = Std.int((PANEL_Y + PANEL_H - ROW_TOP - ROW_H) / ROW_PITCH) + 1;
+		if (curSelected < firstVisibleRow) firstVisibleRow = curSelected;
+		if (curSelected >= firstVisibleRow + visibleRows) firstVisibleRow = curSelected - visibleRows + 1;
+		for (i in 0...rowCards.length)
+		{
+			var rowY:Float = ROW_TOP + (i - firstVisibleRow) * ROW_PITCH;
+			var deltaY:Float = rowY - rowCards[i].y;
+			var inView:Bool = i >= firstVisibleRow && i < firstVisibleRow + visibleRows;
+			for (member in rowMembers[i])
+			{
+				member.visible = inView;
+				if (Std.isOfType(member, FlxSprite))
+				{
+					var sprite:FlxSprite = cast member;
+					sprite.y += deltaY;
+				}
+			}
+		}
 	}
 
 	// ===== 右侧信息面板 =====

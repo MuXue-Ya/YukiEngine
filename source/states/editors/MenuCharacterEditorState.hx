@@ -12,6 +12,7 @@ import openfl.events.IOErrorEvent;
 import flash.net.FileFilter;
 import haxe.Json;
 import objects.MenuCharacter;
+import ui.md3.MD3EditorSkin;
 
 class MenuCharacterEditorState extends MusicBeatState
 {
@@ -93,6 +94,8 @@ class MenuCharacterEditorState extends MusicBeatState
 		UI_mainbox.scrollFactor.set();
 		addCharacterUI();
 		add(UI_mainbox);
+		MD3EditorSkin.styleTabMenu(UI_typebox);
+		MD3EditorSkin.styleTabMenu(UI_mainbox);
 
 		#if (android || desktop)
 		var loadButton:FlxButton = new FlxButton(0, 480, "Load Character", function()
@@ -101,6 +104,7 @@ class MenuCharacterEditorState extends MusicBeatState
 		});
 		loadButton.screenCenter(X);
 		loadButton.x -= 60;
+		MD3EditorSkin.styleNode(loadButton);
 		add(loadButton);
         #else
 		Application.current.window.alert('Sorry!', 'IOS Platform is not Suported.');
@@ -111,6 +115,7 @@ class MenuCharacterEditorState extends MusicBeatState
 		});
 		saveButton.screenCenter(X);
 		saveButton.x += 60;
+		MD3EditorSkin.styleNode(saveButton);
 		add(saveButton);
 	}
 

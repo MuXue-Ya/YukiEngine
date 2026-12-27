@@ -95,6 +95,7 @@ class ControlsSubState extends MusicBeatSubstate
 
 	// 改键态面板
 	var bindPanel:FlxSprite;
+	var bindCard:FlxSprite;
 	var bindTitle:FlxText;
 	var bindSlot:FlxText;
 	var bindHint:FlxText;
@@ -128,7 +129,7 @@ class ControlsSubState extends MusicBeatSubstate
 		modeIcon.pixels = keyIcon();
 		var pair2 = MD3Page.button(this, bx - (MD3Page.BTN + MD3Page.BTN_GAP), MD3Page.BTN_TOP, null);
 		resetIcon = pair2.icon;
-		resetIcon.pixels = MD3Rounded.createBackArrow(28, 3);
+		resetIcon.pixels = MD3Rounded.createResetIcon(28, 3);
 
 		selectBar = new FlxSprite().makeGraphic(Std.int(ROW_W), Std.int(ROW_H), MD3Theme.primaryContainer);
 		selectBar.alpha = 0.55;
@@ -456,13 +457,18 @@ class ControlsSubState extends MusicBeatSubstate
 
 		bindPanel = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xB0101015);
 		add(bindPanel);
-		bindTitle = new FlxText(0, FlxG.height / 2 - 60, FlxG.width, '正在设置: ' + opt[3], 26);
+		bindCard = new FlxSprite(FlxG.width / 2 - 280, FlxG.height / 2 - 120);
+		bindCard.pixels = FrostPanel.skin(560, 240, MD3Theme.CORNER_XL);
+		bindCard.color = MD3Theme.surfaceContainerHigh;
+		bindCard.alpha = FrostPanel.cardAlpha(1);
+		add(bindCard);
+		bindTitle = new FlxText(bindCard.x + 24, bindCard.y + 44, 512, '正在设置：' + opt[3], 24);
 		bindTitle.setFormat(Paths.font('zhongwen.ttf'), 26, MD3Theme.onSurface, flixel.text.FlxTextAlign.CENTER);
 		add(bindTitle);
-		bindSlot = new FlxText(0, FlxG.height / 2 - 10, FlxG.width, '按任意键设置 · 槽位 ' + (curAlt ? '2' : '1'), 20);
+		bindSlot = new FlxText(bindCard.x + 24, bindCard.y + 96, 512, '按任意键设置 · 槽位 ' + (curAlt ? '2' : '1'), 18);
 		bindSlot.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.primary, flixel.text.FlxTextAlign.CENTER);
 		add(bindSlot);
-		bindHint = new FlxText(0, FlxG.height / 2 + 40, FlxG.width, '按住 Esc 取消 · 按住 Backspace 清除此键', 14);
+		bindHint = new FlxText(bindCard.x + 24, bindCard.y + 150, 512, '按住 Esc 取消 · 按住 Backspace 清除此键', 14);
 		bindHint.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.CENTER);
 		add(bindHint);
 
@@ -476,6 +482,7 @@ class ControlsSubState extends MusicBeatSubstate
 	{
 		binding = false;
 		if (bindPanel != null) { remove(bindPanel); bindPanel.destroy(); bindPanel = null; }
+		if (bindCard != null) { remove(bindCard); bindCard.destroy(); bindCard = null; }
 		if (bindTitle != null) { remove(bindTitle); bindTitle.destroy(); bindTitle = null; }
 		if (bindSlot != null) { remove(bindSlot); bindSlot.destroy(); bindSlot = null; }
 		if (bindHint != null) { remove(bindHint); bindHint.destroy(); bindHint = null; }

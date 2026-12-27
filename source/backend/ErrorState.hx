@@ -1,149 +1,243 @@
 package backend;
 
 import flixel.FlxG;
+import flixel.FlxCamera;
+import flixel.FlxBasic;
 import flixel.FlxSprite;
-import flixel.text.FlxText;
-import flixel.util.FlxColor;
-import flixel.text.FlxText.FlxTextAlign;
-import flixel.math.FlxPoint;
 import flixel.math.FlxMath;
+import flixel.math.FlxPoint;
+import flixel.math.FlxRect;
+import flixel.text.FlxText;
+import flixel.text.FlxText.FlxTextAlign;
+import ui.md3.MD3Theme;
+import ui.md3.MD3Rounded;
+import ui.md3.FrostPanel;
 
-/**
- * 引擎内自绘报错界面(双端统一): 替代 lime window.alert / 原生弹窗。
- * Windows 下 window.alert 中文会变乱码且只显示一行; 本界面深色面板显示
- * 标题/详情, 长文可滚动; 按钮: [保存日志] [返回主菜单], 右上 X 仅关闭面板。
- * 用法: backend.ErrorReport.show(title, detail) —— 当前场景上以子状态覆盖。
- */
+/** MD3 error dialog: save log, return to menu, or close to the covered scene. */
 class ErrorState extends MusicBeatSubstate
 {
 	public static var openNow:Bool = false;
 
 	var titleTxt:FlxText;
 	var bodyTxt:FlxText;
-	var bodyLabel:FlxText;
 	var btnSave:FlxSprite;
 	var btnSaveLabel:FlxText;
 	var btnMenu:FlxSprite;
 	var btnMenuLabel:FlxText;
 	var btnClose:FlxSprite;
-	var btnCloseLabel:FlxText;
 	var saveHint:FlxText;
 	var savedPath:String = null;
 	var _title:String;
 	var _detail:String;
 	var _hint:String;
 	var _allowReturn:Bool;
-	var _baseBodyY:Float = 104;
+	var bodyTopY:Float = 0;
+	var bodyViewY:Float = 0;
+	var bodyViewH:Float = 0;
+	var scrollOffset:Float = 0;
+	var maxScroll:Float = 0;
+	var mouseScrolling:Bool = false;
+	var mouseStartY:Float = 0;
+	var mouseStartScroll:Float = 0;
+	var touchScrollId:Int = -1;
+	var touchStartY:Float = 0;
+	var touchStartScroll:Float = 0;
+	var finished:Bool = false;
+	var uiCamera:FlxCamera;
+	var pointerPoint:FlxPoint = FlxPoint.get();
 
 	public function new(title:String, detail:String, ?hint:String = null, allowReturn:Bool = true)
 	{
 		super();
-		_title = (title != null && title.length > 0) ? title : '出错了 / Error';
-		_detail = (detail != null) ? detail : '';
+		_title = (title != null && title.length > 0) ? title : '出错了';
+		_detail = detail != null ? detail : '';
 		_hint = hint;
 		_allowReturn = allowReturn;
 	}
 
 	override function create():Void
 	{
+		super.create();
 		openNow = true;
-		var W:Int = FlxG.width;
-		var H:Int = FlxG.height;
+		var screenW:Float = FlxG.width;
+		var screenH:Float = FlxG.height;
+		createUiCamera();
+		var overlay:FlxSprite = new FlxSprite().makeGraphic(Std.int(screenW), Std.int(screenH), MD3Theme.scrim);
+		overlay.alpha = 0.64;
+		addUi(overlay);
 
-		var bg:FlxSprite = new FlxSprite().makeGraphic(W, H, 0xE60F1015);
-		add(bg);
-		var bar:FlxSprite = new FlxSprite(0, 0).makeGraphic(W, 6, 0xFFE04B5C);
-		add(bar);
+		var panelW:Float = Math.min(960, screenW - 24);
+		if (panelW < 1) panelW = screenW;
+		var panelH:Float = Math.min(760, Math.max(240, screenH - 24));
+		var panelX:Float = (screenW - panelW) * 0.5;
+		var panelY:Float = (screenH - panelH) * 0.5;
+		var panel:FlxSprite = new FlxSprite(panelX, panelY);
+		panel.pixels = FrostPanel.skin(panelW, panelH, MD3Theme.CORNER_XL);
+		panel.color = MD3Theme.surfaceContainer;
+		panel.alpha = 0.96;
+		addUi(panel);
 
-		titleTxt = new FlxText(48, 30, W - 96, _title, 30);
-		titleTxt.setFormat(Paths.font('zhongwen.ttf'), 30, 0xFFE04B5C, FlxTextAlign.LEFT);
-		add(titleTxt);
-
-		var sep:FlxSprite = new FlxSprite(48, 82).makeGraphic(W - 96, 2, 0xFF3A3A44);
-		add(sep);
-
-		var detailAll:String = _detail;
-		if (_hint != null && _hint.length > 0) detailAll += '\n\n提示 / Hint: ' + _hint;
-		bodyTxt = new FlxText(48, _baseBodyY, W - 96, detailAll, 16);
-		bodyTxt.setFormat(Paths.font('zhongwen.ttf'), 16, 0xFFDDDDDD, FlxTextAlign.LEFT);
-		bodyTxt.wordWrap = true;
-		add(bodyTxt);
-
-		var by:Int = H - 104;
-		btnSave = new FlxSprite(48, by).makeGraphic(320, 56, 0xFF2D6CDF);
-		btnSaveLabel = new FlxText(48, by, 320, '保存日志 / Save log', 18);
-		btnSaveLabel.setFormat(Paths.font('zhongwen.ttf'), 18, 0xFFFFFFFF, FlxTextAlign.CENTER);
-		btnSaveLabel.y = by + (56 - btnSaveLabel.height) * 0.5;
-		add(btnSave);
-		add(btnSaveLabel);
-
-		btnMenu = new FlxSprite(48 + 340, by).makeGraphic(320, 56, 0xFF2A2A33);
-		btnMenuLabel = new FlxText(48 + 340, by, 320, '返回主菜单 / Menu', 18);
-		btnMenuLabel.setFormat(Paths.font('zhongwen.ttf'), 18, 0xFFFFFFFF, FlxTextAlign.CENTER);
-		btnMenuLabel.y = by + (56 - btnMenuLabel.height) * 0.5;
-		add(btnMenu);
-		add(btnMenuLabel);
-
+		titleTxt = new FlxText(panelX + 28, panelY + 24, panelW - 112, _title, MD3Theme.TYPE_TITLE);
+		titleTxt.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_TITLE, MD3Theme.error, FlxTextAlign.LEFT);
+		addUi(titleTxt);
 		if (_allowReturn)
 		{
-			var xb:Int = W - 48 - 64;
-			btnClose = new FlxSprite(xb, 18).makeGraphic(64, 44, 0xFF44444E);
-			btnCloseLabel = new FlxText(xb, 18, 64, 'X', 20);
-			btnCloseLabel.setFormat(Paths.font('zhongwen.ttf'), 20, 0xFFCCCCCC, FlxTextAlign.CENTER);
-			btnCloseLabel.y = 18 + (44 - btnCloseLabel.height) * 0.5;
-			add(btnClose);
-			add(btnCloseLabel);
+			btnClose = makeSurfaceButton(panelX + panelW - 76, panelY + 16, 52, 52, MD3Theme.secondaryContainer);
+			var closeLabel:FlxText = new FlxText(btnClose.x, btnClose.y + 1, btnClose.width, '×', 30);
+			closeLabel.setFormat(Paths.font('zhongwen.ttf'), 30, MD3Theme.onSecondaryContainer, FlxTextAlign.CENTER);
+			closeLabel.y = btnClose.y + (btnClose.height - closeLabel.height) * 0.5;
+			addUi(closeLabel);
 		}
 
-		saveHint = new FlxText(48, by + 62, Std.int(W - 96 - 240), '', 13);
-		saveHint.setFormat(Paths.font('zhongwen.ttf'), 13, 0xFF8FD08F, FlxTextAlign.LEFT);
-		add(saveHint);
+		var divider:FlxSprite = new FlxSprite(panelX + 24, panelY + 78).makeGraphic(Std.int(panelW - 48), 2, MD3Theme.outlineVariant);
+		addUi(divider);
+		var bodyAll:String = _detail;
+		if (_hint != null && _hint.length > 0) bodyAll += '\n\n提示：' + _hint;
+		var bodyW:Float = panelW - 56;
+		bodyTopY = panelY + 96;
+		bodyViewY = bodyTopY;
+		bodyViewH = Math.max(48, panelH - 216);
+		bodyTxt = new FlxText(panelX + 28, bodyTopY, bodyW, bodyAll, MD3Theme.TYPE_BODY);
+		bodyTxt.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_BODY, MD3Theme.onSurface, FlxTextAlign.LEFT);
+		bodyTxt.wordWrap = true;
+		bodyTxt.clipRect = new FlxRect(0, 0, bodyW, bodyViewH);
+		maxScroll = Math.max(0, bodyTxt.height - bodyViewH);
+		addUi(bodyTxt);
 
+		var buttonH:Float = 56;
+		var gap:Float = 12;
+		var buttonW:Float = (panelW - 72 - gap) * 0.5;
+		if (buttonW > 360) buttonW = 360;
+		if (buttonW < 76) buttonW = 76;
+		var by:Float = panelY + panelH - 84;
+		var totalW:Float = buttonW * 2 + gap;
+		var bx:Float = panelX + (panelW - totalW) * 0.5;
+		btnSave = makeSurfaceButton(bx, by, buttonW, buttonH, MD3Theme.primary);
+		btnSaveLabel = makeLabel(btnSave, '保存日志', MD3Theme.onPrimary);
+		btnMenu = makeSurfaceButton(bx + buttonW + gap, by, buttonW, buttonH, MD3Theme.secondaryContainer);
+		btnMenuLabel = makeLabel(btnMenu, '返回主菜单', MD3Theme.onSecondaryContainer);
+
+		saveHint = new FlxText(panelX + 28, by + 60, panelW - 56, '', MD3Theme.TYPE_LABEL);
+		saveHint.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.success, FlxTextAlign.LEFT);
+		addUi(saveHint);
 		#if !mobile
-		var keysHint:FlxText = new FlxText(0, by + 62, W - 96, 'Enter=保存  Esc=关闭', 13);
-		keysHint.setFormat(Paths.font('zhongwen.ttf'), 13, 0xFF6E6E7A, FlxTextAlign.RIGHT);
-		add(keysHint);
+		var keysHint:FlxText = new FlxText(panelX + 28, by + 60, panelW - 56, 'Enter：保存日志    Esc：关闭', MD3Theme.TYPE_LABEL);
+		keysHint.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, FlxTextAlign.RIGHT);
+		addUi(keysHint);
 		#end
+	}
 
-		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
+	function createUiCamera():Void
+	{
+		uiCamera = new FlxCamera(0, 0, FlxG.width, FlxG.height, 1);
+		uiCamera.bgColor.alpha = 0;
+		FlxG.cameras.add(uiCamera, false);
+		cameras = [uiCamera];
+	}
+
+	function addUi<T:FlxBasic>(object:T):T
+	{
+		object.cameras = [uiCamera];
+		add(object);
+		return object;
+	}
+
+	function makeSurfaceButton(x:Float, y:Float, width:Float, height:Float, color:Int):FlxSprite
+	{
+		var button:FlxSprite = new FlxSprite(x, y);
+		button.pixels = MD3Rounded.createBitmap(width, height, height * 0.5);
+		button.color = color;
+		addUi(button);
+		return button;
+	}
+
+	function makeLabel(button:FlxSprite, text:String, color:Int):FlxText
+	{
+		var label:FlxText = new FlxText(button.x + 8, button.y, button.width - 16, text, MD3Theme.TYPE_BODY);
+		label.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_BODY, color, FlxTextAlign.CENTER);
+		label.y = button.y + (button.height - label.height) * 0.5;
+		addUi(label);
+		return label;
 	}
 
 	override function update(elapsed:Float):Void
 	{
 		super.update(elapsed);
-
-		// 长文本滚动(滚轮/方向键)
-		if (bodyTxt != null)
+		if (finished) return;
+		if (maxScroll > 0)
 		{
-			var viewH:Float = FlxG.height - _baseBodyY - 140;
-			var maxScroll:Float = Math.max(0, bodyTxt.height - viewH);
-			if (maxScroll > 0)
-			{
-				if (FlxG.mouse.wheel != 0) _scrollV += FlxG.mouse.wheel * 24;
-				#if !mobile
-				if (FlxG.keys.pressed.UP) _scrollV += 260 * elapsed;
-				if (FlxG.keys.pressed.DOWN) _scrollV -= 260 * elapsed;
-				#end
-				_scrollV = FlxMath.bound(_scrollV, -maxScroll, 0);
-				bodyTxt.y = _baseBodyY + _scrollV;
-			}
+			FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+			if (FlxG.mouse.wheel != 0 && pointInBodyViewport(pointerPoint.x, pointerPoint.y)) scrollOffset -= FlxG.mouse.wheel * 28;
+			#if !mobile
+			if (FlxG.keys.pressed.UP) scrollOffset -= 280 * elapsed;
+			if (FlxG.keys.pressed.DOWN) scrollOffset += 280 * elapsed;
+			#end
+			updateScrollGesture();
+			setScroll(scrollOffset);
 		}
 
 		#if !mobile
 		if (FlxG.keys.justPressed.ENTER) { doSave(); return; }
 		if (FlxG.keys.justPressed.ESCAPE) { closePanel(); return; }
 		#end
-
 		if (pressedInside(btnSave)) doSave();
 		else if (pressedInside(btnMenu)) doReturn();
 		else if (pressedInside(btnClose)) closePanel();
 	}
 
-	var _scrollV:Float = 0;
+	function updateScrollGesture():Void
+	{
+		FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+		if (FlxG.mouse.justPressed && pointInBodyViewport(pointerPoint.x, pointerPoint.y))
+		{
+			mouseScrolling = true;
+			FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+			mouseStartY = pointerPoint.y;
+			mouseStartScroll = scrollOffset;
+		}
+		if (mouseScrolling)
+		{
+			if (FlxG.mouse.pressed)
+			{
+				FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+				scrollOffset = mouseStartScroll + mouseStartY - pointerPoint.y;
+			}
+			else mouseScrolling = false;
+		}
+		for (touch in FlxG.touches.list)
+		{
+			var point:FlxPoint = FlxPoint.get();
+			touch.getScreenPosition(uiCamera, point);
+			if (touchScrollId < 0 && touch.justPressed && pointInBodyViewport(point.x, point.y))
+			{
+				touchScrollId = touch.touchPointID;
+				touchStartY = point.y;
+				touchStartScroll = scrollOffset;
+			}
+			else if (touch.touchPointID == touchScrollId)
+			{
+				if (touch.pressed) scrollOffset = touchStartScroll + touchStartY - point.y;
+				if (touch.justReleased) touchScrollId = -1;
+			}
+			point.put();
+		}
+	}
+
+	function pointInBodyViewport(x:Float, y:Float):Bool
+	{
+		return bodyTxt != null && x >= bodyTxt.x && x <= bodyTxt.x + bodyTxt.width && y >= bodyViewY && y <= bodyViewY + bodyViewH;
+	}
+
+	function setScroll(value:Float):Void
+	{
+		scrollOffset = FlxMath.bound(value, 0, maxScroll);
+		bodyTxt.y = bodyTopY - scrollOffset;
+		bodyTxt.clipRect = new FlxRect(0, scrollOffset, bodyTxt.width, bodyViewH);
+	}
 
 	function doSave():Void
 	{
-		if (savedPath != null) return;
+		if (finished || savedPath != null) return;
 		try
 		{
 			var base:String = mobile.backend.StorageSystem.getDirectory();
@@ -161,18 +255,20 @@ class ErrorState extends MusicBeatSubstate
 			sb.add(backend.DebugLog.dump(300));
 			sys.io.File.saveContent(path, sb.toString());
 			savedPath = path;
-			saveHint.text = '已保存 / Saved: ' + path;
+			saveHint.text = '日志已保存：' + path;
 			btnSaveLabel.text = '已保存 ✓';
 		}
 		catch (e:Dynamic)
 		{
-			saveHint.text = '保存失败 / Save failed: ' + e;
-			saveHint.color = 0xFFE04B5C;
+			saveHint.text = '保存失败：' + e;
+			saveHint.color = MD3Theme.error;
 		}
 	}
 
 	function doReturn():Void
 	{
+		if (finished) return;
+		finished = true;
 		openNow = false;
 		if (FlxG.sound.music != null) FlxG.sound.music.stop();
 		MusicBeatState.switchState(new states.TitleState());
@@ -180,31 +276,54 @@ class ErrorState extends MusicBeatSubstate
 
 	function closePanel():Void
 	{
+		if (finished) return;
+		finished = true;
 		openNow = false;
 		close();
 	}
 
-	function pressedInside(b:FlxSprite):Bool
+	function pressedInside(button:FlxSprite):Bool
 	{
-		if (b == null || !b.visible) return false;
-		if (FlxG.mouse.justPressed && pointIn(FlxG.mouse.x, FlxG.mouse.y, b)) return true;
+		if (button == null || !button.visible) return false;
+		FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+		if (FlxG.mouse.justPressed && pointIn(pointerPoint.x, pointerPoint.y, button)) return true;
+		var point:FlxPoint = FlxPoint.get();
 		for (touch in FlxG.touches.list)
 		{
 			if (!touch.justPressed) continue;
-			var p:FlxPoint = touch.getScreenPosition();
-			if (pointIn(p.x, p.y, b)) return true;
+			touch.getScreenPosition(uiCamera, point);
+			if (pointIn(point.x, point.y, button))
+			{
+				point.put();
+				return true;
+			}
 		}
+		point.put();
 		return false;
 	}
 
-	inline function pointIn(x:Float, y:Float, b:FlxSprite):Bool
+	function pointIn(x:Float, y:Float, button:FlxSprite):Bool
 	{
-		return x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
+		return button != null && x >= button.x && x <= button.x + button.width && y >= button.y && y <= button.y + button.height;
 	}
 
 	override function destroy():Void
 	{
 		openNow = false;
+		if (pointerPoint != null)
+		{
+			pointerPoint.put();
+			pointerPoint = null;
+		}
+		if (uiCamera != null)
+		{
+			var ownedCamera:FlxCamera = uiCamera;
+			uiCamera = null;
+			super.destroy();
+			if (FlxG.cameras.list.indexOf(ownedCamera) >= 0) FlxG.cameras.remove(ownedCamera, true);
+			else ownedCamera.destroy();
+			return;
+		}
 		super.destroy();
 	}
 }

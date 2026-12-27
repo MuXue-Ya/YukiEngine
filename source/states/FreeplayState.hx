@@ -187,9 +187,9 @@ class FreeplayState extends MusicBeatState
 		// ===== 标题区(与设置/暂停/玩法调整同一版式) =====
 		titleText = MD3Page.title(this, '自由游戏');
 		titleLine = null;	// 强调线由 MD3Page.title 统一生成
-		hintText = new FlxText(36, 56, 0, '', 12);
-		hintText.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant);
-		hintText.alpha = 0.8;
+		hintText = new FlxText(36, 56, 0, '', MD3Theme.TYPE_LABEL);
+		hintText.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant);
+		hintText.alpha = 0.9;
 		hintText.text = '共 ' + songs.length + ' 首 · 上下滑动选歌, 再点一次开始';
 		add(hintText);
 
@@ -261,34 +261,34 @@ class FreeplayState extends MusicBeatState
 		panelDivider.alpha = 0.32;
 		add(panelDivider);
 
-		var diffLabel:FlxText = new FlxText(panelX + 16, panelY + 102, panelW - 32, '难度', 12);
-		diffLabel.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant, CENTER);
+		var diffLabel:FlxText = new FlxText(panelX + 16, panelY + 102, panelW - 32, '难度', MD3Theme.TYPE_LABEL);
+		diffLabel.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, CENTER);
 		add(diffLabel);
 		panelExtras.push(diffLabel);
 
 		// 难度分段控件: 一条胶囊底 + 左右箭头 + 中间难度名
 		diffChip = new FlxSprite(panelX + 40, panelY + 122);
-		diffChip.pixels = FrostPanel.skin(panelW - 80, 46, 15);
+		diffChip.pixels = FrostPanel.skin(panelW - 80, 52, 18);
 		diffChip.color = MD3Theme.surfaceContainerHigh;
 		add(diffChip);
 		panelSprites.push(diffChip);
 
 		// 箭头用透明热区(有尺寸可点, 不画东西), 视觉由文本箭头承担
-		diffLBtn = new FlxSprite(panelX + 40, panelY + 122).makeGraphic(46, 46, 0x00000000);
+		diffLBtn = new FlxSprite(panelX + 40, panelY + 122).makeGraphic(52, 52, 0x00000000);
 		add(diffLBtn);
-		diffRBtn = new FlxSprite(panelX + panelW - 86, panelY + 122).makeGraphic(46, 46, 0x00000000);
+		diffRBtn = new FlxSprite(panelX + panelW - 92, panelY + 122).makeGraphic(52, 52, 0x00000000);
 		add(diffRBtn);
 
-		var diffLText:FlxText = new FlxText(panelX + 40, panelY + 133, 46, '<', 20);
+		var diffLText:FlxText = new FlxText(panelX + 40, panelY + 138, 52, '<', 20);
 		diffLText.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurfaceVariant, CENTER);
 		add(diffLText);
 		panelExtras.push(diffLText);
-		var diffRText:FlxText = new FlxText(panelX + panelW - 86, panelY + 133, 46, '>', 20);
+		var diffRText:FlxText = new FlxText(panelX + panelW - 92, panelY + 138, 52, '>', 20);
 		diffRText.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurfaceVariant, CENTER);
 		add(diffRText);
 		panelExtras.push(diffRText);
 
-		diffNameText = new FlxText(panelX + 96, panelY + 134, panelW - 192, '', 20);
+		diffNameText = new FlxText(panelX + 96, panelY + 138, panelW - 192, '', 20);
 		diffNameText.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurface, CENTER);
 		add(diffNameText);
 
@@ -303,8 +303,8 @@ class FreeplayState extends MusicBeatState
 		add(statBestCard);
 		panelSprites.push(statBestCard);
 
-		var bestLabel:FlxText = new FlxText(statBestX, panelY + 198, statW, '最佳成绩', 12);
-		bestLabel.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant, CENTER);
+		var bestLabel:FlxText = new FlxText(statBestX, panelY + 198, statW, '最佳成绩', MD3Theme.TYPE_LABEL);
+		bestLabel.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, CENTER);
 		add(bestLabel);
 		panelExtras.push(bestLabel);
 
@@ -318,8 +318,8 @@ class FreeplayState extends MusicBeatState
 		add(statAccCard);
 		panelSprites.push(statAccCard);
 
-		var accLabel:FlxText = new FlxText(statAccX, panelY + 198, statW, '准确率', 12);
-		accLabel.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant, CENTER);
+		var accLabel:FlxText = new FlxText(statAccX, panelY + 198, statW, '准确率', MD3Theme.TYPE_LABEL);
+		accLabel.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, CENTER);
 		add(accLabel);
 		panelExtras.push(accLabel);
 
@@ -354,8 +354,8 @@ class FreeplayState extends MusicBeatState
 
 		// 底部操作提示
 		var playHint:FlxText = new FlxText(panelX + 16, panelY + 462, panelW - 32, '空格 试听　·　回车 开始　·　ESC 返回', 12);
-		playHint.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant, CENTER);
-		playHint.alpha = 0.55;
+		playHint.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSurfaceVariant, CENTER);
+		playHint.alpha = 0.9;
 		add(playHint);
 		panelExtras.push(playHint);
 
@@ -386,14 +386,14 @@ class FreeplayState extends MusicBeatState
 
 		// ⚙ 玩法调整(左下角按钮: 流速/回血量/Botplay/练习模式等)
 		changersBtn = new FlxSprite(36, FlxG.height - 70);
-		changersBtn.pixels = FrostPanel.skin(190, 44, 12);
+		changersBtn.pixels = FrostPanel.skin(190, 48, 14);
 		changersBtn.color = MD3Theme.surfaceContainerHigh;
 		add(changersBtn);
-		changersIcon = new FlxSprite(changersBtn.x + 12, changersBtn.y + 8);
+		changersIcon = new FlxSprite(changersBtn.x + 12, changersBtn.y + 10);
 		changersIcon.pixels = MD3Rounded.createIconSliders(28, 3);
-		changersIcon.color = 0xFFFFFFFF;
+		changersIcon.color = MD3Theme.onSurface;
 		add(changersIcon);
-		changersText = new FlxText(changersBtn.x + 48, changersBtn.y + 12, 0, '玩法调整', 16);
+		changersText = new FlxText(changersBtn.x + 48, changersBtn.y + 15, 0, '玩法调整', 16);
 		changersText.setFormat(Paths.font('zhongwen.ttf'), 16, MD3Theme.onSurface);
 		add(changersText);
 
@@ -900,11 +900,13 @@ class FreeplayState extends MusicBeatState
 						changeSelection((checkNewHold - checkLastHold) * (controls.UI_UP ? -1 : 1));
 				}
 
+				#if mobile
 				if(FlxG.mouse.wheel != 0)
 				{
 					FlxG.sound.play(Paths.sound('scrollMenu'), 0.2);
 					changeSelection(-FlxG.mouse.wheel, false);
 				}
+				#end
 			}
 
 			if (controls.UI_LEFT_P)

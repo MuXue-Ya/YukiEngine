@@ -4,144 +4,121 @@ import flixel.FlxG;
 import flixel.FlxSprite;
 import flixel.group.FlxSpriteGroup;
 import flixel.text.FlxText;
-import flixel.util.FlxColor;
+import ui.md3.MD3Rounded;
+import ui.md3.MD3Theme;
 
-/**
- * KPS/按键统计面板(原生化常见 modchart):
- * - 四键各自计数 + 每秒按键数(KPS, 1 秒滑动窗口) + 总键数;
- * - 按下哪个键, 对应格子高亮一下; 按住期间格子持续点亮;
- * - 长按按键: 从格子里长出一根白色拖条往上走(像长条尾巴),
- *   松手后拖条脱离继续上飘并淡出。
- */
+/** 四轨按键统计。显示状态由 PlayState 的判定输入喂入，校准页可复用静态预览。 */
 class KpsCounter extends FlxSpriteGroup
 {
-	static inline var TRAIL_SPEED:Float = 240;		// 拖条上飘速度(px/s)
-	static inline var TRAIL_FADE:Float = 0.4;		// 松手后淡出时长(秒)
-	static inline var MAX_TRAILS:Int = 8;			// 每轨同时存在的拖条上限
+	public static inline var WIDTH:Int = 280;
+	public static inline var HEIGHT:Int = 96;
+	static inline var CELL_W:Int = 64;
+	static inline var CELL_H:Int = 44;
+	static inline var GAP:Int = 8;
+	static inline var TRAIL_SPEED:Float = 120;
+	static inline var TRAIL_FADE:Float = 0.4;
+	static inline var MAX_TRAILS:Int = 8;
+	static var LABELS:Array<String> = ['A', 'S', 'W', 'D'];
 
 	var keyTexts:Array<FlxText> = [];
 	var keyBgs:Array<FlxSprite> = [];
-	var laneFlash:Array<Float> = [0.0, 0.0, 0.0, 0.0];
-	// 由 PlayState.keysCheck 每帧喂入的按住状态(与判定用同一份 holdStates, 手机多指也一致)
+	var counts:Array<Int> = [0, 0, 0, 0];
 	var heldNow:Array<Bool> = [false, false, false, false];
-	// 面板四个格子对应的判定轨道: 默认 A/S/W/D → 左/下/上/右
-	static var LANES:Array<String> = ['note_left', 'note_down', 'note_up', 'note_right'];
-	var controlsRef:backend.Controls = backend.Controls.instance;
-
-	// 拖条状态(每轨并行数组): growing=按住中正在变长
+	var laneFlash:Array<Float> = [0, 0, 0, 0];
 	var trails:Array<Array<FlxSprite>> = [[], [], [], []];
-	var trailGrowing:Array<Bool> = [false, false, false, false];
-	var trailHoldTime:Array<Float> = [0.0, 0.0, 0.0, 0.0];
-	var trailFade:Array<Float> = [0.0, 0.0, 0.0, 0.0];
-	var cellX:Array<Float> = [0, 0, 0, 0];
-	var cellTopY:Float = 0;
-	var cellW:Int = 64;
-
+	var growing:Array<FlxSprite> = [null, null, null, null];
+	var fadeRemaining:Map<FlxSprite, Float> = new Map();
 	var kpsText:FlxText;
 	var totalText:FlxText;
-	var counts:Array<Int> = [0, 0, 0, 0];
 	var total:Int = 0;
 	var recent:Array<Int> = [];
 	var lastUpdateMs:Int = 0;
+	var previewOnly:Bool;
 
-	public function new():Void
+	public function new(preview:Bool = false)
 	{
 		super();
+		previewOnly = preview;
+		var offset = ClientPrefs.data.kpsCounterOffset;
+		x = FlxG.width - WIDTH - 16 + (offset != null && offset.length >= 2 ? offset[0] : 0);
+		y = FlxG.height - HEIGHT - 76 + (offset != null && offset.length >= 2 ? offset[1] : 0);
+		scrollFactor.set();
 
-		var cellW:Int = 64;
-		this.cellW = cellW;
-		var cellH:Int = 44;
-		var gap:Int = 8;
-		var totalW:Int = cellW * 4 + gap * 3;
-
-		// 位置: 默认右下角 + 用户偏移(延迟与连击校准页可拖拽)
-		var offX:Int = 0;
-		var offY:Int = 0;
-		if (ClientPrefs.data.kpsCounterOffset != null && ClientPrefs.data.kpsCounterOffset.length >= 2)
+		for (lane in 0...4)
 		{
-			offX = ClientPrefs.data.kpsCounterOffset[0];
-			offY = ClientPrefs.data.kpsCounterOffset[1];
-		}
-		var x0:Int = Std.int(FlxG.width - totalW - 16) + offX;
-		var y0:Int = Std.int(FlxG.height - cellH * 2 - gap - 76) + offY;
-		cellTopY = y0;
-
-		var labels:Array<String> = ['A', 'S', 'W', 'D'];
-		for (i in 0...4)
-		{
-			var cx:Float = x0 + i * (cellW + gap);
-			cellX[i] = cx + 12;
-			var bg:FlxSprite = new FlxSprite(cx, y0).makeGraphic(cellW, cellH, 0x88202026);
-			add(bg);
-			keyBgs.push(bg);
-			var t:FlxText = new FlxText(cx, y0, cellW, labels[i] + '\n0', 14);
-			t.setFormat(Paths.font('zhongwen.ttf'), 14, 0xFFFFFFFF, flixel.text.FlxTextAlign.CENTER);
-			t.y = y0 + (cellH - t.height) * 0.5;
-			add(t);
-			keyTexts.push(t);
+			var left:Float = lane * (CELL_W + GAP);
+			var card:FlxSprite = new FlxSprite(left, 0);
+			card.pixels = MD3Rounded.createBitmap(CELL_W, CELL_H, MD3Theme.CORNER_SM);
+			card.color = MD3Theme.surfaceContainerHigh;
+			add(card);
+			keyBgs.push(card);
+			var text:FlxText = new FlxText(left + 4, 0, CELL_W - 8, LABELS[lane] + '\n0', 14);
+			text.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSurface, CENTER);
+			text.y = (CELL_H - text.height) * 0.5;
+			add(text);
+			keyTexts.push(text);
 		}
 
-		var y1:Int = y0 + cellH + gap;
-		var kbg:FlxSprite = new FlxSprite(x0, y1).makeGraphic(cellW * 2 - gap, cellH, 0x88202026);
-		add(kbg);
-		kpsText = new FlxText(x0, y1, cellW * 2 - gap, 'KPS\n0', 14);
-		kpsText.setFormat(Paths.font('zhongwen.ttf'), 14, 0xFFFFFFFF, flixel.text.FlxTextAlign.CENTER);
-		kpsText.y = y1 + (cellH - kpsText.height) * 0.5;
+		var statsWidth:Int = Std.int((WIDTH - GAP) * 0.5);
+		var kpsBg:FlxSprite = new FlxSprite(0, CELL_H + GAP);
+		kpsBg.pixels = MD3Rounded.createBitmap(statsWidth, CELL_H, MD3Theme.CORNER_SM);
+		kpsBg.color = MD3Theme.primaryContainer;
+		add(kpsBg);
+		kpsText = new FlxText(4, CELL_H + GAP, statsWidth - 8, 'KPS\n0', 14);
+		kpsText.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onPrimaryContainer, CENTER);
+		kpsText.y += (CELL_H - kpsText.height) * 0.5;
 		add(kpsText);
 
-		var tx0:Int = x0 + cellW * 2 - gap + gap;
-		var tbg:FlxSprite = new FlxSprite(tx0, y1).makeGraphic(cellW * 2, cellH, 0x88202026);
-		add(tbg);
-		totalText = new FlxText(tx0, y1, cellW * 2, 'total\n0', 14);
-		totalText.setFormat(Paths.font('zhongwen.ttf'), 14, 0xFFFFFFFF, flixel.text.FlxTextAlign.CENTER);
-		totalText.y = y1 + (cellH - totalText.height) * 0.5;
+		var totalBg:FlxSprite = new FlxSprite(statsWidth + GAP, CELL_H + GAP);
+		totalBg.pixels = MD3Rounded.createBitmap(statsWidth, CELL_H, MD3Theme.CORNER_SM);
+		totalBg.color = MD3Theme.secondaryContainer;
+		add(totalBg);
+		totalText = new FlxText(statsWidth + GAP + 4, CELL_H + GAP, statsWidth - 8, '总按键\n0', 14);
+		totalText.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSecondaryContainer, CENTER);
+		totalText.y += (CELL_H - totalText.height) * 0.5;
 		add(totalText);
 	}
 
-	/** PlayState.keysCheck 每帧调用: 第 lane 轨当前是否按住(与判定共用 holdStates) */
-	public function setHeld(lane:Int, v:Bool):Void
+	public function setHeld(lane:Int, held:Bool):Void
 	{
-		if (lane >= 0 && lane < 4) heldNow[lane] = v;
+		if (lane >= 0 && lane < 4 && !previewOnly) heldNow[lane] = held;
 	}
 
 	public function onKeyPress(lane:Int):Void
 	{
-		if (lane < 0 || lane > 3) return;
+		if (previewOnly || lane < 0 || lane >= 4) return;
 		counts[lane]++;
 		total++;
 		recent.push(FlxG.game.ticks);
-		laneFlash[lane] = 0.18;	// 按键时格子亮一下
-		refresh();
+		laneFlash[lane] = 0.18;
+		keyTexts[lane].text = LABELS[lane] + '\n' + counts[lane];
+		totalText.text = '总按键\n' + total;
 	}
 
-	function refresh():Void
+	function spawnTrail(lane:Int):FlxSprite
 	{
-		var labels:Array<String> = ['A', 'S', 'W', 'D'];
-		for (i in 0...4)
-			keyTexts[i].text = labels[i] + '\n' + counts[i];
-		totalText.text = 'total\n' + total;
+		var laneTrails = trails[lane];
+		if (laneTrails.length >= MAX_TRAILS) removeTrail(lane, laneTrails[0]);
+		var trail:FlxSprite = new FlxSprite(keyBgs[lane].x - x + 12, keyBgs[lane].y - y);
+		trail.pixels = MD3Rounded.createBitmap(CELL_W - 24, 8, 4);
+		trail.alpha = 0.9;
+		add(trail);
+		laneTrails.push(trail);
+		return trail;
 	}
 
-	/** 生成一根新拖条(轨 i) */
-	function spawnTrail(i:Int):Void
+	function removeTrail(lane:Int, trail:FlxSprite):Void
 	{
-		var arr:Array<FlxSprite> = trails[i];
-		if (arr.length >= MAX_TRAILS)
-		{
-			// 满了就移除最老的一根
-			var old:FlxSprite = arr.shift();
-			if (old != null) { remove(old, true); old.destroy(); }
-		}
-		var tr:FlxSprite = new FlxSprite(cellX[i], cellTopY).makeGraphic(cellW - 24, 8, 0xFFFFFFFF);
-		tr.alpha = 0.85;
-		add(tr);
-		arr.push(tr);
+		trails[lane].remove(trail);
+		fadeRemaining.remove(trail);
+		remove(trail, true);
+		trail.destroy();
 	}
 
 	override function update(elapsed:Float):Void
 	{
 		super.update(elapsed);
-		// KPS: 1 秒滑动窗口, 每 0.25s 刷一次显示
+		if (previewOnly) return;
 		var now:Int = FlxG.game.ticks;
 		while (recent.length > 0 && now - recent[0] > 1000) recent.shift();
 		if (now - lastUpdateMs >= 250)
@@ -150,75 +127,48 @@ class KpsCounter extends FlxSpriteGroup
 			kpsText.text = 'KPS\n' + recent.length;
 		}
 
-		for (i in 0...4)
+		for (lane in 0...4)
 		{
-			var held:Bool = heldNow[i];
-
-			// ===== 拖条逻辑 =====
-			if (held && !trailGrowing[i])
+			if (heldNow[lane] && growing[lane] == null) growing[lane] = spawnTrail(lane);
+			if (!heldNow[lane] && growing[lane] != null)
 			{
-				// 长按开始: 新出一根拖条
-				trailGrowing[i] = true;
-				trailHoldTime[i] = 0;
-				trailFade[i] = 0;
-				spawnTrail(i);
+				fadeRemaining.set(growing[lane], TRAIL_FADE);
+				growing[lane] = null;
 			}
-			else if (!held && trailGrowing[i])
+			var active:FlxSprite = growing[lane];
+			if (active != null)
 			{
-				// 松手: 停止生长, 开始上飘淡出
-				trailGrowing[i] = false;
-				trailFade[i] = TRAIL_FADE;
+				active.scale.y = Math.min(FlxG.height / 8, active.scale.y + elapsed * TRAIL_SPEED / 8);
+				active.updateHitbox();
+				active.setPosition(keyBgs[lane].x + 12, keyBgs[lane].y - active.height);
 			}
 
-			if (trailGrowing[i])
+			// Detached trails keep their own fade while a new press starts another trail.
+			var index:Int = trails[lane].length;
+			while (index > 0)
 			{
-				trailHoldTime[i] += elapsed;
-				var h:Float = Math.min(trailHoldTime[i] * TRAIL_SPEED * 0.5, FlxG.height);
-				var arr:Array<FlxSprite> = trails[i];
-				if (arr.length > 0)
+				var trail:FlxSprite = trails[lane][--index];
+				if (trail == active) continue;
+				var remaining:Float = fadeRemaining.exists(trail) ? fadeRemaining.get(trail) - elapsed : 0;
+				if (remaining <= 0) removeTrail(lane, trail);
+				else
 				{
-					var tr:FlxSprite = arr[arr.length - 1];
-					// 底部贴格子顶, 向上变长
-					tr.scale.y = Math.max(1, h / 8);
-					tr.updateHitbox();
-					tr.y = cellTopY - h;
-					tr.x = cellX[i];
-				}
-			}
-			else
-			{
-				// 松手后: 整根上飘 + 淡出
-				if (trailFade[i] > 0)
-				{
-					trailFade[i] -= elapsed;
-					var arr:Array<FlxSprite> = trails[i];
-					for (tr in arr)
-					{
-						tr.y -= TRAIL_SPEED * elapsed;
-						tr.alpha = Math.max(0, 0.85 * (trailFade[i] / TRAIL_FADE));
-					}
-					if (trailFade[i] <= 0)
-					{
-						for (tr in arr) { remove(tr, true); tr.destroy(); }
-						arr.resize(0);
-					}
+					fadeRemaining.set(trail, remaining);
+					trail.y -= elapsed * TRAIL_SPEED * 2;
+					trail.alpha = 0.9 * remaining / TRAIL_FADE;
 				}
 			}
 
-			// ===== 格子高亮 =====
-			if (laneFlash[i] > 0) laneFlash[i] = Math.max(0, laneFlash[i] - elapsed);
-			var bg:FlxSprite = keyBgs[i];
-			if (bg == null) continue;
-			if (held || laneFlash[i] > 0)
-			{
-				bg.color = 0xFF7FD8BE;	// 高亮色
-				bg.alpha = 0.95;
-			}
-			else
-			{
-				bg.color = 0xFF202026;
-				bg.alpha = 0.882;
-			}
+			laneFlash[lane] = Math.max(0, laneFlash[lane] - elapsed);
+			var highlighted:Bool = heldNow[lane] || laneFlash[lane] > 0;
+			keyBgs[lane].color = highlighted ? MD3Theme.tertiaryContainer : MD3Theme.surfaceContainerHigh;
+			keyTexts[lane].color = highlighted ? MD3Theme.onTertiaryContainer : MD3Theme.onSurface;
 		}
+	}
+
+	override function destroy():Void
+	{
+		fadeRemaining.clear();
+		super.destroy();
 	}
 }

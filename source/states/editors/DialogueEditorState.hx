@@ -14,6 +14,8 @@ import haxe.Json;
 import objects.TypedAlphabet;
 import cutscenes.DialogueBoxPsych;
 import cutscenes.DialogueCharacter;
+import ui.md3.MD3Theme;
+import ui.md3.MD3EditorSkin;
 
 class DialogueEditorState extends MusicBeatState
 {
@@ -74,16 +76,19 @@ class DialogueEditorState extends MusicBeatState
 		#end
 
 		addLineText.setFormat(Paths.font("zhongwen.ttf"), 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		MD3EditorSkin.styleText(addLineText, MD3Theme.onSurfaceVariant, 14);
 		addLineText.scrollFactor.set();
 		add(addLineText);
 
 		selectedText = new FlxText(10, 32, FlxG.width - 20, '', 8);
 		selectedText.setFormat(Paths.font("zhongwen.ttf"), 24, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		MD3EditorSkin.styleText(selectedText, MD3Theme.onSurface, 20);
 		selectedText.scrollFactor.set();
 		add(selectedText);
 
 		animText = new FlxText(10, 62, FlxG.width - 20, '', 8);
 		animText.setFormat(Paths.font("zhongwen.ttf"), 24, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		MD3EditorSkin.styleText(animText, MD3Theme.onSurface, 20);
 		animText.scrollFactor.set();
 		add(animText);
 
@@ -112,6 +117,7 @@ class DialogueEditorState extends MusicBeatState
 		UI_box.alpha = 0.8;
 		addDialogueLineUI();
 		add(UI_box);
+		MD3EditorSkin.styleTabMenu(UI_box);
 	}
 
 	var characterInputText:FlxUIInputText;

@@ -1,167 +1,297 @@
 package substates;
 
-import flixel.*;
-import flixel.FlxSubState;
-import flixel.addons.ui.FlxUIButton;
-import flixel.addons.ui.FlxUIPopup;
-import flixel.ui.FlxButton;
+import flixel.FlxG;
+import flixel.FlxCamera;
+import flixel.FlxBasic;
+import flixel.FlxSprite;
+import flixel.math.FlxPoint;
+import flixel.math.FlxRect;
+import flixel.text.FlxText;
+import flixel.text.FlxText.FlxTextAlign;
+import ui.md3.MD3Theme;
+import ui.md3.MD3Rounded;
 
-import openfl.display.BitmapData;
-import openfl.geom.Rectangle;
-
-/**
- * ...
- * @author 
- */
+/** 可复用 MD3 确认弹窗: 保留原构造参数与 OK/Cancel 回调语义。 */
 class Prompt extends MusicBeatSubstate
 {
-	var selected = 0;
+	var selected:Int = 0;
 	public var okc:Void->Void;
 	public var cancelc:Void->Void;
-	var buttons:FlxSprite = new FlxSprite(473.3, 450);
 	var theText:String = '';
 	var goAnyway:Bool = false;
-	var UI_box:FlxUIPopup;
-	var panel:FlxSprite;
-	var panelbg:FlxSprite;
-	var buttonAccept:FlxButton;
-	var buttonNo:FlxButton;
-	var cornerSize:Int = 10;
-	public function new(promptText:String='', defaultSelected:Int = 0, okCallback:Void->Void, cancelCallback:Void->Void,acceptOnDefault:Bool=false,option1:String=null,option2:String=null) 
+	var option1:String = 'OK';
+	var option2:String = '取消';
+	var acceptBg:FlxSprite;
+	var cancelBg:FlxSprite;
+	var acceptText:FlxText;
+	var cancelText:FlxText;
+	var body:FlxText;
+	var bodyViewY:Float = 0;
+	var bodyViewH:Float = 0;
+	var bodyTopY:Float = 0;
+	var scrollOffset:Float = 0;
+	var maxScroll:Float = 0;
+	var finished:Bool = false;
+	var mouseScrolling:Bool = false;
+	var mouseStartY:Float = 0;
+	var mouseStartScroll:Float = 0;
+	var touchScrollId:Int = -1;
+	var touchStartY:Float = 0;
+	var touchStartScroll:Float = 0;
+	var uiCamera:FlxCamera;
+	var pointerPoint:FlxPoint = FlxPoint.get();
+
+	public function new(promptText:String = '', defaultSelected:Int = 0, okCallback:Void->Void,
+		cancelCallback:Void->Void, acceptOnDefault:Bool = false, option1:String = null, option2:String = null)
 	{
-		selected = defaultSelected;
+		selected = defaultSelected == 1 ? 1 : 0;
 		okc = okCallback;
 		cancelc = cancelCallback;
 		theText = promptText;
 		goAnyway = acceptOnDefault;
-		
-		var op1 = 'OK';
-		var op2 = 'CANCEL';
-		
-		if (option1 != null) op1 = option1;
-		if (option2 != null) op2 = option2;
-		buttonAccept = new FlxButton(473.3, 450, op1, function(){if(okc != null)okc();
-		close();} );
-		buttonNo = new FlxButton(633.3,450,op2,function(){if(cancelc != null)cancelc();
-		close();});
-		super();	
-	}
-	
-	override public function create():Void 
-	{
-		super.create();
-		if (goAnyway){
-			
-			
-				if(okc != null)okc();
-			close();
-			
-		}else{
-		panel = new FlxSprite(0, 0);
-		panelbg = new FlxSprite(0, 0);
-		makeSelectorGraphic(panel,300,150,0xff999999);
-		makeSelectorGraphic(panelbg,304,154,0xff000000);
-		//panel.makeGraphic(300, 150, 0xff999999);
-		//panel.loadGraphic(Paths.image('ui/promptbg'));
-		/*
-		buttons.frames = Paths.getSparrowAtlas('ui/prompt_buttons');
-		buttons.animation.addByIndices('but0', 'buttons', [0], '', 0);
-		buttons.animation.addByIndices('but1', 'buttons', [1], '', 0);
-		buttons.animation.play('but0');
-		buttons.scrollFactor.set();*/
-		panel.scrollFactor.set();
-		panel.screenCenter();
-		panelbg.scrollFactor.set();
-		panelbg.screenCenter();
-		
-		add(panelbg);
-		add(panel);
-		add(buttonAccept);
-		add(buttonNo);
-		//add(buttons);
-		var textshit:FlxText = new FlxText(buttonNo.width*2, panel.y, 300, theText, 16);
-		textshit.alignment = 'center';
-		add(textshit);
-		textshit.screenCenter();
-		buttonAccept.screenCenter();
-		buttonNo.screenCenter();
-		buttonAccept.x -= buttonNo.width/1.5;
-		buttonAccept.y = panel.y + panel.height-30;
-		buttonNo.x += buttonNo.width/1.5;
-		buttonNo.y = panel.y + panel.height-30;
-		textshit.scrollFactor.set();
-		}
-	}
-	/*
-	override public function update(elapsed:Float):Void 
-	{
-		super.update(elapsed);
-		
-		
-		
-		if (!goAnyway){
-			
-			
-			
-		if (controls.UI_LEFT_P || controls.UI_RIGHT_P){
-			if (selected == 0){
-				selected = 1;
-			}else{
-				selected = 0;
-			}
-			FlxG.sound.play(Paths.sound('scrollMenu'));
-			//buttons.animation.play('but' + selected);
-		}
-		buttonAccept.color.brightness = 0.5;
-		buttonNo.color.brightness = 0.5;
-		if (selected == 0 ) buttonAccept.color.brightness = 0.9;
-		if (selected == 1 ) buttonNo.color.brightness = 0.9;
-		if (controls.ACCEPT ){
-			if (selected == 0){
-				FlxG.sound.play(Paths.sound('confirmMenu'));
-				if(okc != null)okc();
-			}else{
-				FlxG.sound.play(Paths.sound('cancelMenu'));
-				if(cancelc != null)cancelc();
-			}
-			close();
-		}
-		
-		}
-	}
-	*/
-	
-	function makeSelectorGraphic(panel:FlxSprite,w,h,color:FlxColor)
-	{
-		panel.makeGraphic(w, h, color);
-		panel.pixels.fillRect(new Rectangle(0, 190, panel.width, 5), 0x0);
-		
-		// Why did i do this? Because i'm a lmao stupid, of course
-		// also i wanted to understand better how fillRect works so i did this shit lol???
-		panel.pixels.fillRect(new Rectangle(0, 0, cornerSize, cornerSize), 0x0);														 //top left
-		drawCircleCornerOnSelector(panel,false, false,color);
-		panel.pixels.fillRect(new Rectangle(panel.width - cornerSize, 0, cornerSize, cornerSize), 0x0);							 //top right
-		drawCircleCornerOnSelector(panel,true, false,color);
-		panel.pixels.fillRect(new Rectangle(0, panel.height - cornerSize, cornerSize, cornerSize), 0x0);							 //bottom left
-		drawCircleCornerOnSelector(panel,false, true,color);
-		panel.pixels.fillRect(new Rectangle(panel.width - cornerSize, panel.height - cornerSize, cornerSize, cornerSize), 0x0); //bottom right
-		drawCircleCornerOnSelector(panel,true, true,color);
+		if (option1 != null) this.option1 = option1;
+		if (option2 != null) this.option2 = option2;
+		super();
 	}
 
-	function drawCircleCornerOnSelector(panel:FlxSprite,flipX:Bool, flipY:Bool,color:FlxColor)
+	override public function create():Void
 	{
-		var antiX:Float = (panel.width - cornerSize);
-		var antiY:Float = flipY ? (panel.height - 1) : 0;
-		if(flipY) antiY -= 2;
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 1), Std.int(Math.abs(antiY - 8)), 10, 3), color);
-		if(flipY) antiY += 1;
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 2), Std.int(Math.abs(antiY - 6)),  9, 2), color);
-		if(flipY) antiY += 1;
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 3), Std.int(Math.abs(antiY - 5)),  8, 1), color);
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 4), Std.int(Math.abs(antiY - 4)),  7, 1), color);
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 5), Std.int(Math.abs(antiY - 3)),  6, 1), color);
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 6), Std.int(Math.abs(antiY - 2)),  5, 1), color);
-		panel.pixels.fillRect(new Rectangle((flipX ? antiX : 8), Std.int(Math.abs(antiY - 1)),  3, 1), color);
+		super.create();
+		if (goAnyway)
+		{
+			finished = true;
+			if (okc != null) okc();
+			close();
+			return;
+		}
+
+		var screenW:Float = FlxG.width;
+		var screenH:Float = FlxG.height;
+		createUiCamera();
+		var overlay:FlxSprite = new FlxSprite().makeGraphic(Std.int(screenW), Std.int(screenH), MD3Theme.scrim);
+		overlay.alpha = 0.62;
+		addUi(overlay);
+
+		var panelW:Float = Math.min(680, Math.max(256, screenW - 32));
+		if (panelW > screenW - 16) panelW = screenW - 16;
+		var panelX:Float = (screenW - panelW) * 0.5;
+		var maxPanelH:Float = Math.max(252, screenH - 32);
+		var textW:Float = panelW - 56;
+		body = new FlxText(panelX + 28, 0, textW, theText, MD3Theme.TYPE_BODY);
+		body.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_BODY, MD3Theme.onSurfaceVariant, FlxTextAlign.CENTER);
+		body.wordWrap = true;
+		body.alignment = FlxTextAlign.CENTER;
+		var panelH:Float = Math.min(maxPanelH, Math.max(252, body.height + 186));
+		var panelY:Float = (screenH - panelH) * 0.5;
+		var panel:FlxSprite = new FlxSprite(panelX, panelY);
+		panel.pixels = MD3Rounded.createBitmap(panelW, panelH, MD3Theme.CORNER_XL);
+		panel.color = MD3Theme.surfaceContainer;
+		addUi(panel);
+
+		var marker:FlxSprite = new FlxSprite(panelX + 24, panelY + 22);
+		marker.pixels = MD3Rounded.createIconSparkle(28, 3);
+		marker.color = MD3Theme.secondary;
+		addUi(marker);
+		var title:FlxText = new FlxText(panelX + 62, panelY + 21, panelW - 96, '请确认', MD3Theme.TYPE_TITLE);
+		title.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_TITLE, MD3Theme.onSurface);
+		addUi(title);
+
+		var divider:FlxSprite = new FlxSprite(panelX + 24, panelY + 64).makeGraphic(Std.int(panelW - 48), 2, MD3Theme.outlineVariant);
+		addUi(divider);
+		bodyTopY = panelY + 82;
+		bodyViewY = bodyTopY;
+		bodyViewH = Math.max(72, panelH - 174);
+		body.y = bodyTopY;
+		body.clipRect = new FlxRect(0, 0, textW, bodyViewH);
+		maxScroll = Math.max(0, body.height - bodyViewH);
+		addUi(body);
+
+		var buttonH:Float = 56;
+		var gap:Float = 12;
+		var buttonW:Float = Math.min(240, (panelW - 68 - gap) * 0.5);
+		if (buttonW < 72) buttonW = 72;
+		var buttonY:Float = panelY + panelH - 76;
+		var leftX:Float = (screenW - buttonW * 2 - gap) * 0.5;
+		cancelBg = makeButton(leftX, buttonY, buttonW, buttonH, option2);
+		cancelText = makeButtonText(cancelBg, option2, MD3Theme.TYPE_BODY);
+		acceptBg = makeButton(leftX + buttonW + gap, buttonY, buttonW, buttonH, option1);
+		acceptText = makeButtonText(acceptBg, option1, MD3Theme.TYPE_BODY);
+		refreshSelection();
 	}
-	
+
+	function createUiCamera():Void
+	{
+		uiCamera = new FlxCamera(0, 0, FlxG.width, FlxG.height, 1);
+		uiCamera.bgColor.alpha = 0;
+		FlxG.cameras.add(uiCamera, false);
+		cameras = [uiCamera];
+	}
+
+	function addUi<T:FlxBasic>(object:T):T
+	{
+		object.cameras = [uiCamera];
+		add(object);
+		return object;
+	}
+
+	function makeButton(x:Float, y:Float, w:Float, h:Float, label:String):FlxSprite
+	{
+		var button:FlxSprite = new FlxSprite(x, y);
+		button.pixels = MD3Rounded.createBitmap(w, h, h * 0.5);
+		button.color = MD3Theme.secondaryContainer;
+		addUi(button);
+		return button;
+	}
+
+	function makeButtonText(button:FlxSprite, label:String, size:Int):FlxText
+	{
+		var text:FlxText = new FlxText(button.x + 8, button.y, button.width - 16, label, size);
+		text.setFormat(Paths.font('zhongwen.ttf'), size, MD3Theme.onSecondaryContainer, FlxTextAlign.CENTER);
+		text.y = button.y + (button.height - text.height) * 0.5;
+		addUi(text);
+		return text;
+	}
+
+	function refreshSelection():Void
+	{
+		if (acceptBg == null || cancelBg == null) return;
+		acceptBg.color = selected == 0 ? MD3Theme.primary : MD3Theme.secondaryContainer;
+		acceptText.color = selected == 0 ? MD3Theme.onPrimary : MD3Theme.onSecondaryContainer;
+		cancelBg.color = selected == 1 ? MD3Theme.primary : MD3Theme.secondaryContainer;
+		cancelText.color = selected == 1 ? MD3Theme.onPrimary : MD3Theme.onSecondaryContainer;
+	}
+
+	override public function update(elapsed:Float):Void
+	{
+		if (!finished)
+		{
+			if (maxScroll > 0)
+			{
+				FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+				if (FlxG.mouse.wheel != 0 && pointInBodyViewport(pointerPoint.x, pointerPoint.y))
+					scrollOffset -= FlxG.mouse.wheel * 28;
+				#if !mobile
+				if (FlxG.keys.pressed.UP) scrollOffset -= 280 * elapsed;
+				if (FlxG.keys.pressed.DOWN) scrollOffset += 280 * elapsed;
+				#end
+				updateScrollGesture();
+				setScroll(scrollOffset);
+			}
+
+			if (controls.UI_LEFT_P || controls.UI_RIGHT_P)
+			{
+				selected = 1 - selected;
+				refreshSelection();
+			}
+			if (controls.BACK) finish(false);
+			else if (controls.ACCEPT) finish(selected == 0);
+
+			FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+			if (!finished && FlxG.mouse.justPressed)
+			{
+				if (pointIn(pointerPoint.x, pointerPoint.y, acceptBg)) finish(true);
+				else if (pointIn(pointerPoint.x, pointerPoint.y, cancelBg)) finish(false);
+			}
+			if (!finished)
+			{
+				for (touch in FlxG.touches.list)
+				{
+					if (!touch.justPressed) continue;
+					var p:FlxPoint = FlxPoint.get();
+					touch.getScreenPosition(uiCamera, p);
+					if (pointIn(p.x, p.y, acceptBg)) finish(true);
+					else if (pointIn(p.x, p.y, cancelBg)) finish(false);
+					p.put();
+					if (finished) break;
+				}
+			}
+		}
+		super.update(elapsed);
+	}
+
+	function pointInBodyViewport(x:Float, y:Float):Bool
+	{
+		return body != null && x >= body.x && x <= body.x + body.width && y >= bodyViewY && y <= bodyViewY + bodyViewH;
+	}
+
+	function updateScrollGesture():Void
+	{
+		FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+		if (FlxG.mouse.justPressed && pointInBodyViewport(pointerPoint.x, pointerPoint.y))
+		{
+			mouseScrolling = true;
+			mouseStartY = pointerPoint.y;
+			mouseStartScroll = scrollOffset;
+		}
+		if (mouseScrolling)
+		{
+			if (FlxG.mouse.pressed)
+			{
+				FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+				scrollOffset = mouseStartScroll + mouseStartY - pointerPoint.y;
+			}
+			else mouseScrolling = false;
+		}
+		for (touch in FlxG.touches.list)
+		{
+			var p:FlxPoint = FlxPoint.get();
+			touch.getScreenPosition(uiCamera, p);
+			if (touchScrollId < 0 && touch.justPressed && pointInBodyViewport(p.x, p.y))
+			{
+				touchScrollId = touch.touchPointID;
+				touchStartY = p.y;
+				touchStartScroll = scrollOffset;
+			}
+			else if (touch.touchPointID == touchScrollId)
+			{
+				if (touch.pressed) scrollOffset = touchStartScroll + touchStartY - p.y;
+				if (touch.justReleased) touchScrollId = -1;
+			}
+			p.put();
+		}
+	}
+
+	function setScroll(value:Float):Void
+	{
+		scrollOffset = Math.max(0, Math.min(maxScroll, value));
+		body.y = bodyTopY - scrollOffset;
+		body.clipRect = new FlxRect(0, scrollOffset, body.width, bodyViewH);
+	}
+
+	override function destroy():Void
+	{
+		if (pointerPoint != null)
+		{
+			pointerPoint.put();
+			pointerPoint = null;
+		}
+		if (uiCamera != null)
+		{
+			var ownedCamera:FlxCamera = uiCamera;
+			uiCamera = null;
+			super.destroy();
+			if (FlxG.cameras.list.indexOf(ownedCamera) >= 0) FlxG.cameras.remove(ownedCamera, true);
+			else ownedCamera.destroy();
+			return;
+		}
+		super.destroy();
+	}
+
+	function pointIn(x:Float, y:Float, target:FlxSprite):Bool
+	{
+		return target != null && x >= target.x && x <= target.x + target.width && y >= target.y && y <= target.y + target.height;
+	}
+
+	function finish(accept:Bool):Void
+	{
+		if (finished) return;
+		finished = true;
+		if (accept)
+		{
+			if (okc != null) okc();
+		}
+		else if (cancelc != null) cancelc();
+		FlxG.sound.play(Paths.sound(accept ? 'confirmMenu' : 'cancelMenu'));
+		close();
+	}
 }

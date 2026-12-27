@@ -1,6 +1,7 @@
 package substates;
 
 import flixel.input.touch.FlxTouch;
+import flixel.math.FlxPoint;
 import ui.md3.MD3Page;
 import ui.md3.MD3Rounded;
 import ui.md3.MD3Theme;
@@ -29,6 +30,9 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 	var backBtn:FlxSprite;
 	var resetBtn:FlxSprite;
+	var pageCam:FlxCamera;
+	var pointerPoint:FlxPoint = FlxPoint.get();
+	var closing:Bool = false;
 	// 触控状态机: 0=无 1=待定 2=纵向导航(滑动换行) 3=横向调值(仅数值行)
 	var tId:Int = -1;
 	var tState:Int = 0;
@@ -137,9 +141,11 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 	public function new()
 	{
 		super();
+		pageCam = FlxG.camera;
+		cameras = [pageCam];
 
 		var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, MD3Theme.surface);
-		bg.alpha = 0.88;
+		bg.alpha = 0.98;
 		add(bg);
 		MD3Page.ambient(this);
 
@@ -169,7 +175,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		for (i in 0...optionsArray.length)
 		{
 			var opt:GameplayOption = optionsArray[i];
-			var cy:Float = 96 + i * 58;
+			var cy:Float = 92 + i * 58;
 
 			var card:FlxSprite = new FlxSprite(36, cy);
 			card.pixels = FrostPanel.skin(FlxG.width - 72, 48, 14);
@@ -200,28 +206,28 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 			else
 			{
 				rowSwitches.push(null);	// 平行数组占位: 保证 rowSwitches[i] 与 optionsArray[i] 严格对应(修复开关视觉错刷)
-				var valT:FlxText = new FlxText(880, cy + 13, 270, '', 18);
+				var valT:FlxText = new FlxText(FlxG.width - 420, cy + 13, 270, '', 18);
 				valT.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurfaceVariant, RIGHT);
 				add(valT);
 				rowValues.push(valT);
 
-				var decL:FlxSprite = new FlxSprite(1162, cy + 8);
-				decL.pixels = MD3Rounded.createBitmap(32, 32, 8);
+				var decL:FlxSprite = new FlxSprite(FlxG.width - 136, cy + 4);
+				decL.pixels = MD3Rounded.createBitmap(40, 40, 12);
 				decL.color = MD3Theme.primaryContainer;
 				add(decL);
 				var decLText:FlxText = new FlxText(0, 0, 0, '<', 14);
 				decLText.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onPrimaryContainer, CENTER);
-				decLText.setPosition(decL.x + (32 - decLText.width) / 2, decL.y + 8);
+				decLText.setPosition(decL.x + (40 - decLText.width) / 2, decL.y + 10);
 				add(decLText);
 				rowDecL.push(decL);
 
-				var decR:FlxSprite = new FlxSprite(1200, cy + 8);
-				decR.pixels = MD3Rounded.createBitmap(32, 32, 8);
+				var decR:FlxSprite = new FlxSprite(FlxG.width - 88, cy + 4);
+				decR.pixels = MD3Rounded.createBitmap(40, 40, 12);
 				decR.color = MD3Theme.primaryContainer;
 				add(decR);
 				var decRText:FlxText = new FlxText(0, 0, 0, '>', 14);
 				decRText.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onPrimaryContainer, CENTER);
-				decRText.setPosition(decR.x + (32 - decRText.width) / 2, decR.y + 8);
+				decRText.setPosition(decR.x + (40 - decRText.width) / 2, decR.y + 10);
 				add(decRText);
 				rowDecR.push(decR);
 
@@ -257,18 +263,21 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 	override function update(elapsed:Float)
 	{
+		if (closing) return;
 		if (controls.UI_UP_P)
 			changeSelection(-1);
 		if (controls.UI_DOWN_P)
 			changeSelection(1);
 
-		if (controls.BACK)
-			doClose();
+		if (controls.BACK) { doClose(); return; }
 
 		#if mobile
 		handleTouch(elapsed);
+		#else
+		handleMouseMenu();
 		#end
 
+		if (closing) return;
 		if(nextAccept <= 0)
 		{
 			if(curOption.type == 'bool')
@@ -336,6 +345,9 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 		for (touch in FlxG.touches.list)
 		{
+			touch.getScreenPosition(pageCam, pointerPoint);
+			var tx:Float = pointerPoint.x;
+			var ty:Float = pointerPoint.y;
 			// 新按下: 无条件接管(防僵尸触点把 tId 卡死导致后续点按全部失效)
 			if (touch.justPressed)
 			{
@@ -343,21 +355,21 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 				tState = 0;
 				tRow = -1;
 				// 手势基准全部重置为本次按下位置(旧代码残留上次手势的 tStart/tLast/tNav, 会污染方向判定与调值步进)
-				tStartX = touch.x;
-				tStartY = touch.y;
-				tLastX = touch.x;
-				tLastY = touch.y;
-				tNavY = touch.y;
+				tStartX = tx;
+				tStartY = ty;
+				tLastX = tx;
+				tLastY = ty;
+				tNavY = ty;
 
 				var dbgDesc:String = '无命中';
-				if (hitSpr(touch, backBtn)) { dbgDesc = '返回'; doClose(); }
-				else if (hitSpr(touch, resetBtn)) { dbgDesc = '恢复默认'; resetAll(); }
+				if (hitSpr(tx, ty, backBtn)) { dbgDesc = '返回'; doClose(); }
+				else if (hitSpr(tx, ty, resetBtn)) { dbgDesc = '恢复默认'; resetAll(); }
 				else
 				{
 					for (i in 0...rowCards.length)
 					{
 						var card:FlxSprite = rowCards[i];
-						if (touch.x >= card.x && touch.x <= card.x + card.width && touch.y >= card.y && touch.y <= card.y + card.height)
+						if (tx >= card.x && tx <= card.x + card.width && ty >= card.y && ty <= card.y + card.height)
 						{
 							tRow = i;
 							dbgDesc = '行' + i + ':' + getLabel(optionsArray[i].name);
@@ -368,9 +380,9 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 								toggleBool(i);	// bool行: 按下即切换, 手势剩余部分忽略
 								tState = 0;
 							}
-							else if (hitSpr(touch, rowDecL[i]))
+							else if (hitSpr(tx, ty, rowDecL[i]))
 								adjustOption(opt, -1);
-							else if (hitSpr(touch, rowDecR[i]))
+							else if (hitSpr(tx, ty, rowDecR[i]))
 								adjustOption(opt, 1);
 							else
 								tState = 1;	// 待定: 纵向滑动=导航 / 横向拖动=调值
@@ -381,39 +393,39 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 				// D3: 触点日志并入 touchDebug 门控 —— 原本每次触屏都写一行进 PerfProbe 缓冲
 				if (touchDebug)
 				{
-					backend.PerfProbe.log('[触控] down x=' + Math.round(touch.x) + ' y=' + Math.round(touch.y) + ' ' + dbgDesc);
+					backend.PerfProbe.log('[触控] down x=' + Math.round(tx) + ' y=' + Math.round(ty) + ' ' + dbgDesc);
 					dbgHold = 0.6;
-					dbgText.text = '触点 x=' + Math.round(touch.x) + ' y=' + Math.round(touch.y) + '  ' + dbgDesc;
-					dbgDot.setPosition(touch.x - 9, touch.y - 9);
+					dbgText.text = '触点 x=' + Math.round(tx) + ' y=' + Math.round(ty) + '  ' + dbgDesc;
+					dbgDot.setPosition(tx - 9, ty - 9);
 				}
 				continue;
 			}
 
 			if (touch.touchPointID != tId || !touch.pressed) continue;
 
-			var dx:Float = touch.x - tLastX;
-			var dy:Float = touch.y - tLastY;
-			tLastX = touch.x;
-			tLastY = touch.y;
+			var dx:Float = tx - tLastX;
+			var dy:Float = ty - tLastY;
+			tLastX = tx;
+			tLastY = ty;
 			if (touchDebug)
 			{
 				dbgHold = 0.6;
-				dbgDot.setPosition(touch.x - 9, touch.y - 9);
+				dbgDot.setPosition(tx - 9, ty - 9);
 			}
 
 			// 方向判定: 纵向=导航, 横向(仅数值行)=调值
 			if (tState == 1)
 			{
-				if (Math.abs(touch.y - tStartY) > 20)
+				if (Math.abs(ty - tStartY) > 20)
 					tState = 2;
-				else if (Math.abs(touch.x - tStartX) > 20 && tRow != -1 && optionsArray[tRow].type != 'bool')
+				else if (Math.abs(tx - tStartX) > 20 && tRow != -1 && optionsArray[tRow].type != 'bool')
 					tState = 3;
 			}
 
 			if (tState == 2)
 			{
-				while (touch.y - tNavY > 55) { tNavY += 55; changeSelection(1); }
-				while (tNavY - touch.y > 55) { tNavY -= 55; changeSelection(-1); }
+				while (ty - tNavY > 55) { tNavY += 55; changeSelection(1); }
+				while (tNavY - ty > 55) { tNavY -= 55; changeSelection(-1); }
 			}
 			else if (tState == 3 && tRow != -1)
 			{
@@ -450,11 +462,11 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		}
 	}
 
-	function hitSpr(touch:FlxTouch, spr:FlxSprite):Bool
+	function hitSpr(tx:Float, ty:Float, spr:FlxSprite):Bool
 	{
 		if (spr == null || !spr.visible) return false;
-		return touch.x >= spr.x - 6 && touch.x <= spr.x + spr.width + 6
-			&& touch.y >= spr.y - 6 && touch.y <= spr.y + spr.height + 6;
+		return tx >= spr.x - 6 && tx <= spr.x + spr.width + 6
+			&& ty >= spr.y - 6 && ty <= spr.y + spr.height + 6;
 	}
 	#end
 
@@ -462,6 +474,8 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 	function doClose():Void
 	{
+		if (closing) return;
+		closing = true;
 		ClientPrefs.saveSettings();
 		FlxG.sound.play(Paths.sound('cancelMenu'));
 		close();
@@ -572,6 +586,13 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		syncSwitches();
 	}
 
+
+	override function destroy():Void
+	{
+		pointerPoint.put();
+		super.destroy();
+	}
+
 	// ===== 视觉同步 =====
 
 	// 值文字: 写到本行 FlxText(不再走 Alphabet child 代理)
@@ -593,6 +614,63 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		holdTime = 0;
 	}
 
+
+	#if !mobile
+	function handleMouseMenu():Void
+	{
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		var cam:flixel.FlxCamera = (rowCards.length > 0 && rowCards[0] != null && rowCards[0].cameras != null && rowCards[0].cameras.length > 0)
+			? rowCards[0].cameras[0] : null;
+		var p:flixel.math.FlxPoint = FlxG.mouse.getScreenPosition(cam, flixel.math.FlxPoint.get());
+		var mx:Float = p.x, my:Float = p.y;
+		p.put();
+
+		if (FlxG.mouse.justPressed)
+		{
+			if (backBtn != null && backBtn.visible && mx >= backBtn.x - 8 && mx <= backBtn.x + backBtn.width + 8 && my >= backBtn.y - 8 && my <= backBtn.y + backBtn.height + 8)
+			{
+				doClose();
+				return;
+			}
+			if (resetBtn != null && resetBtn.visible && mx >= resetBtn.x - 8 && mx <= resetBtn.x + resetBtn.width + 8 && my >= resetBtn.y - 8 && my <= resetBtn.y + resetBtn.height + 8)
+			{
+				resetAll();
+				return;
+			}
+			for (i in 0...rowCards.length)
+			{
+				var c:FlxSprite = rowCards[i];
+				if (c == null || !c.visible) continue;
+				if (mx >= c.x - 4 && mx <= c.x + c.width + 4 && my >= c.y - 4 && my <= c.y + c.height + 4)
+				{
+					selectTo(i);
+					if (nextAccept > 0) return;
+					var opt:GameplayOption = optionsArray[i];
+					if (opt == null) return;
+					if (opt.type == 'bool') toggleBool(i);
+					else if (i < rowDecL.length && rowDecL[i] != null && mx >= rowDecL[i].x - 8 && mx <= rowDecL[i].x + rowDecL[i].width + 8) adjustOption(opt, -1);
+					else if (i < rowDecR.length && rowDecR[i] != null && mx >= rowDecR[i].x - 8 && mx <= rowDecR[i].x + rowDecR[i].width + 8) adjustOption(opt, 1);
+					else adjustOption(opt, 1);
+					return;
+				}
+			}
+		}
+		else if (FlxG.mouse.justMoved && nextAccept <= 0)
+		{
+			for (i in 0...rowCards.length)
+			{
+				var c:FlxSprite = rowCards[i];
+				if (c == null || !c.visible) continue;
+				if (mx >= c.x && mx <= c.x + c.width && my >= c.y && my <= c.y + c.height && i != curSelected)
+				{
+					selectTo(i);
+					return;
+				}
+			}
+		}
+	}
+	#end
 	function changeSelection(change:Int = 0)
 	{
 		curSelected += change;

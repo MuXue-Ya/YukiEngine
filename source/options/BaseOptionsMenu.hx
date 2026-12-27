@@ -2,6 +2,9 @@ package options;
 
 import ui.md3.MD3Theme;
 import ui.md3.MD3Rounded;
+import ui.md3.MD3Page;
+import ui.md3.MD3Switch;
+import ui.md3.FrostPanel;
 import mobile.backend.utils.TouchMenuUtil;
 
 import flixel.input.keyboard.FlxKey;
@@ -23,13 +26,17 @@ class BaseOptionsMenu extends MusicBeatSubstate
 	private var grpOptions:FlxTypedGroup<OptionNameText>;
 	private var grpCards:FlxTypedGroup<FlxSprite>;
 	private var optionCards:Array<FlxSprite> = [];
+	private var optionRows:Array<ui.md3.MD3OptionRow> = [];
 	private var touchAcceptFlag:Bool = false;
 	private var touchValueFlag:Int = 0;
-	private var checkboxGroup:FlxTypedGroup<CheckboxThingie>;
+	private var switchGroup:FlxTypedGroup<MD3Switch>;
+	private var switches:Array<MD3Switch> = [];
 	private var grpTexts:FlxTypedGroup<AttachedText>;
+	private var grpValueTexts:FlxTypedGroup<FlxText>;
 
 	private var descBox:FlxSprite;
 	private var descText:FlxText;
+	private var backButton:FlxSprite;
 
 	public var title:String;
 	public var rpcTitle:String;
@@ -41,6 +48,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
 		if(title == null) title = 'Options';
 		if(rpcTitle == null) rpcTitle = 'Options Menu';
+		if(optionsArray == null) optionsArray = [];
 		
 		#if DISCORD_ALLOWED
 		DiscordClient.changePresence(rpcTitle, null);
@@ -62,64 +70,37 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
 		grpTexts = new FlxTypedGroup<AttachedText>();
 		add(grpTexts);
+		grpValueTexts = new FlxTypedGroup<FlxText>();
+		add(grpValueTexts);
 
-		checkboxGroup = new FlxTypedGroup<CheckboxThingie>();
-		add(checkboxGroup);
+		switchGroup = new FlxTypedGroup<MD3Switch>();
+		add(switchGroup);
 
 		descBox = new FlxSprite().makeGraphic(1, 1, MD3Theme.surfaceContainerHigh);
 		descBox.alpha = 0.95;
 		add(descBox);
 
-		// MD3 顶栏(返回 + 标题)
-		var backLabel = new FlxText(44, 26, 0, "‹", 36);
-		backLabel.setFormat(Paths.font("zhongwen.ttf"), 36, MD3Theme.onSurface, flixel.text.FlxTextAlign.LEFT);
-		backLabel.borderStyle = flixel.text.FlxTextBorderStyle.OUTLINE;
-		backLabel.borderSize = 2;
-		add(backLabel);
+		// MD3 统一页头(与设置/按键/校准相同返回胶囊与标题坐标)
+		var header = MD3Page.compactHeader(this, title);
+		backButton = header.bg;
 
-		var titleLabel = new FlxText(92, 34, 0, title, 26);
-		titleLabel.setFormat(Paths.font("zhongwen.ttf"), 26, MD3Theme.onSurface, flixel.text.FlxTextAlign.LEFT);
-		add(titleLabel);
-
-		descText = new FlxText(50, 600, 1180, "", 32);
-		descText.setFormat(Paths.font("zhongwen.ttf"), 32, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
+		descText = new FlxText(64, 600, FlxG.width - 128, "", MD3Theme.TYPE_BODY);
+		descText.setFormat(Paths.font("zhongwen.ttf"), MD3Theme.TYPE_BODY, MD3Theme.onSurfaceVariant, CENTER);
 		descText.scrollFactor.set();
-		descText.borderSize = 2.4;
 		add(descText);
 
 		for (i in 0...optionsArray.length)
 		{
 			var optionText:OptionNameText = new OptionNameText(290, 260, optionsArray[i].name);
 			optionText.isMenuItem = true;
-			var card:FlxSprite = new FlxSprite(40, optionText.y - 12);
-			card.pixels = MD3Rounded.createBitmap(FlxG.width - 80, 78, 18);
-			card.color = MD3Theme.surfaceContainer;
-			grpCards.add(card);
-			optionCards.push(card);
 			/*optionText.forceX = 300;
 			optionText.yMult = 90;*/
 			optionText.targetY = i;
 			grpOptions.add(optionText);
-
-			if(optionsArray[i].type == 'bool')
-			{
-				var checkbox:CheckboxThingie = new CheckboxThingie(optionText.x - 105, optionText.y, Std.string(optionsArray[i].getValue()) == 'true');
-				checkbox.sprTracker = optionText;
-				checkbox.ID = i;
-				checkboxGroup.add(checkbox);
-			}
-			else
-			{
-				optionText.x -= 80;
-				optionText.startPosition.x -= 80;
-				//optionText.xAdd -= 80;
-				var valueText:AttachedText = new AttachedText('' + optionsArray[i].getValue(), optionText.width + 60);
-				valueText.sprTracker = optionText;
-				valueText.copyAlpha = true;
-				valueText.ID = i;
-				grpTexts.add(valueText);
-				optionsArray[i].child = valueText;
-			}
+			var optionRow = new ui.md3.MD3OptionRow(i, optionsArray[i], optionText, grpCards, switchGroup, grpTexts, grpValueTexts);
+			optionRows.push(optionRow);
+			optionCards.push(optionRow.card);
+			switches.push(optionRow.toggle);
 			//optionText.snapToPosition(); //Don't ignore me when i ask for not making a fucking pull request to uncomment this line ok
 			updateTextFrom(optionsArray[i]);
 		}
@@ -145,8 +126,9 @@ class BaseOptionsMenu extends MusicBeatSubstate
 	var bindingKey:Bool = false;
 	var holdingEsc:Float = 0;
 	var bindingBlack:FlxSprite;
-	var bindingText:Alphabet;
-	var bindingText2:Alphabet;
+	var bindingText:FlxText;
+	var bindingText2:FlxText;
+	var bindingCard:FlxSprite;
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
@@ -156,13 +138,13 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		{
 			var row = grpOptions.members[i];
 			if (row == null) continue;
-			optionCards[i].x = 40;
-			optionCards[i].y = row.y - 14;
-			optionCards[i].color = (i == curSelected) ? MD3Theme.primaryContainer : MD3Theme.surfaceContainer;
-			optionCards[i].alpha = (i == curSelected) ? 1 : 0.7;
+			optionRows[i].layout(row.y, row.alpha, i == curSelected);
 		}
 
 		#if mobile
+		var pointerCamera:FlxCamera = (backButton != null && backButton.cameras != null && backButton.cameras.length > 0)
+			? backButton.cameras[0] : FlxG.camera;
+		var pointerPoint:FlxPoint = FlxPoint.get();
 		TouchMenuUtil.update(grpOptions.members, curSelected,
 			function(d:Int) changeSelection(d),
 			function(i:Int) { if (!bindingKey && nextAccept <= 0) changeSelection(i - curSelected); },
@@ -175,6 +157,19 @@ class BaseOptionsMenu extends MusicBeatSubstate
 					touchAcceptFlag = true;
 			}
 		);
+		for (touch in FlxG.touches.list)
+		{
+			touch.getScreenPosition(pointerCamera, pointerPoint);
+			if (touch.justPressed && pointerPoint.x >= backButton.x - 2 && pointerPoint.x <= backButton.x + backButton.width + 2
+				&& pointerPoint.y >= backButton.y - 2 && pointerPoint.y <= backButton.y + backButton.height + 2)
+			{
+				pointerPoint.put();
+				close();
+				FlxG.sound.play(Paths.sound('cancelMenu'));
+				return;
+			}
+		}
+		pointerPoint.put();
 		#end
 
 		if(bindingKey)
@@ -192,6 +187,41 @@ class BaseOptionsMenu extends MusicBeatSubstate
 			changeSelection(1);
 		}
 
+		var pointerAccept:Bool = false;
+		var pointerX:Float = 0;
+		var pointerY:Float = 0;
+		if (FlxG.mouse.justPressed)
+		{
+			var ref:FlxSprite = (optionCards.length > 0) ? optionCards[0] : backButton;
+			var pointerCamera:FlxCamera = (ref != null && ref.cameras != null && ref.cameras.length > 0) ? ref.cameras[0] : FlxG.camera;
+			var point:FlxPoint = FlxG.mouse.getScreenPosition(pointerCamera);
+			pointerX = point.x;
+			pointerY = point.y;
+			point.put();
+			if (backButton != null && pointerX >= backButton.x - 2 && pointerX <= backButton.x + backButton.width + 2
+				&& pointerY >= backButton.y - 2 && pointerY <= backButton.y + backButton.height + 2)
+			{
+				close();
+				FlxG.sound.play(Paths.sound('cancelMenu'));
+				return;
+			}
+		}
+		for (toggle in switches)
+		{
+			if (toggle == null || !toggle.visible) continue;
+			var hit:Bool = false;
+			#if !mobile
+			if (FlxG.mouse.justPressed && pointerX >= toggle.x - 12 && pointerX <= toggle.x + toggle.width + 12
+				&& pointerY >= toggle.y - 8 && pointerY <= toggle.y + toggle.height + 8) hit = true;
+			#end
+			if (hit)
+			{
+				var diff:Int = toggle.ID - curSelected;
+				if (diff != 0) changeSelection(diff);
+				pointerAccept = true;
+				break;
+			}
+		}
 		if (controls.BACK) {
 			close();
 			FlxG.sound.play(Paths.sound('cancelMenu'));
@@ -201,7 +231,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		{
 			if(curOption.type == 'bool')
 			{
-				if(controls.ACCEPT || touchAcceptFlag)
+				if(controls.ACCEPT || touchAcceptFlag || pointerAccept)
 				{
 					touchAcceptFlag = false;
 					FlxG.sound.play(Paths.sound('scrollMenu'));
@@ -217,19 +247,24 @@ class BaseOptionsMenu extends MusicBeatSubstate
 					if(controls.ACCEPT || touchAcceptFlag)
 					{
 						touchAcceptFlag = false;
-						bindingBlack = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
+						bindingBlack = new FlxSprite().makeGraphic(1, 1, MD3Theme.scrim);
 						bindingBlack.scale.set(FlxG.width, FlxG.height);
 						bindingBlack.updateHitbox();
-						bindingBlack.alpha = 0;
-						FlxTween.tween(bindingBlack, {alpha: 0.6}, 0.35, {ease: FlxEase.linear});
+						bindingBlack.alpha = 0.48;
 						add(bindingBlack);
-	
-						bindingText = new Alphabet(FlxG.width / 2, 160, "Rebinding " + curOption.name, false);
-						bindingText.alignment = CENTERED;
+
+						bindingCard = new FlxSprite(FlxG.width / 2 - 280, FlxG.height / 2 - 112);
+						bindingCard.pixels = FrostPanel.skin(560, 224, MD3Theme.CORNER_XL);
+						bindingCard.color = MD3Theme.surfaceContainerHigh;
+						bindingCard.alpha = FrostPanel.cardAlpha(1);
+						add(bindingCard);
+
+						bindingText = new FlxText(bindingCard.x + 32, bindingCard.y + 42, 496, "正在设置：" + curOption.name, 24);
+						bindingText.setFormat(Paths.font("zhongwen.ttf"), 24, MD3Theme.onSurface, CENTER);
 						add(bindingText);
 						
-						bindingText2 = new Alphabet(FlxG.width / 2, 340, "Hold ESC to Cancel\nHold Backspace to Delete", true);
-						bindingText2.alignment = CENTERED;
+						bindingText2 = new FlxText(bindingCard.x + 32, bindingCard.y + 104, 496, "请按下新按键\n按住 Esc 取消 · 按住 Backspace 清除", 17);
+						bindingText2.setFormat(Paths.font("zhongwen.ttf"), 17, MD3Theme.onSurfaceVariant, CENTER);
 						add(bindingText2);
 	
 						bindingKey = true;
@@ -466,6 +501,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		attach.sprTracker = bind.sprTracker;
 		attach.copyAlpha = true;
 		attach.ID = bind.ID;
+		attach.visible = false;
 		playstationCheck(attach);
 		attach.scaleX = Math.min(1, MAX_KEYBIND_WIDTH / attach.width);
 		attach.x = bind.x;
@@ -475,6 +511,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		grpTexts.insert(grpTexts.members.indexOf(bind), attach);
 		grpTexts.remove(bind);
 		bind.destroy();
+		syncValueText(option);
 	}
 
 	function playstationCheck(alpha:Alphabet)
@@ -501,14 +538,10 @@ class BaseOptionsMenu extends MusicBeatSubstate
 	function closeBinding()
 	{
 		bindingKey = false;
-		bindingBlack.destroy();
-		remove(bindingBlack);
-
-		bindingText.destroy();
-		remove(bindingText);
-
-		bindingText2.destroy();
-		remove(bindingText2);
+		if (bindingBlack != null) { remove(bindingBlack); bindingBlack.destroy(); bindingBlack = null; }
+		if (bindingCard != null) { remove(bindingCard); bindingCard.destroy(); bindingCard = null; }
+		if (bindingText != null) { remove(bindingText); bindingText.destroy(); bindingText = null; }
+		if (bindingText2 != null) { remove(bindingText2); bindingText2.destroy(); bindingText2 = null; }
 		ClientPrefs.toggleVolumeKeys(true);
 	}
 
@@ -524,10 +557,25 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		if(option.type == 'percent') val *= 100;
 		var def:Dynamic = option.defaultValue;
 		option.text = text.replace('%v', val).replace('%d', def);
+		syncValueText(option);
+	}
+
+	function syncValueText(option:Option):Void
+	{
+		if (option == null) return;
+		var index:Int = optionsArray.indexOf(option);
+		if (index < 0 || index >= optionRows.length) return;
+		optionRows[index].setValue(option.text);
 	}
 	
 	function changeSelection(change:Int = 0)
 	{
+		if (optionsArray == null || optionsArray.length == 0)
+		{
+			curOption = null;
+			descText.text = '';
+			return;
+		}
 		curSelected += change;
 		if (curSelected < 0)
 			curSelected = optionsArray.length - 1;
@@ -563,6 +611,6 @@ class BaseOptionsMenu extends MusicBeatSubstate
 	}
 
 	function reloadCheckboxes()
-		for (checkbox in checkboxGroup)
-			checkbox.daValue = Std.string(optionsArray[checkbox.ID].getValue()) == 'true'; //Do not take off the Std.string() from this, it will break a thing in Mod Settings Menu
+		for (toggle in switches)
+			if (toggle != null) toggle.on = Std.string(optionsArray[toggle.ID].getValue()) == 'true'; // String conversion is required by Mod Settings Menu values.
 }

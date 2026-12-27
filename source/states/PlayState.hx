@@ -1784,12 +1784,9 @@ class PlayState extends MusicBeatState
 				var gottaHitNote:Bool = section.mustHitSection;
 				if (songNotes[1] > 3) gottaHitNote = !section.mustHitSection;
 
-				// 脚本功能: 游玩对手谱面(镜像) —— 玩家与对手互换, 轨道同时左右翻转让图案可打
+				// 脚本功能: 游玩对手谱面 —— 互换谱面归属, 保留原方向/原位置, 让玩家直接操控左侧对手轨道
 				if (ClientPrefs.data.scriptFeaturesOpponentMode)
-				{
 					gottaHitNote = !gottaHitNote;
-					daNoteData = 3 - daNoteData;
-				}
 
 				chartTimes.push(daStrumTime);
 				chartDataI.push(daNoteData);
@@ -1962,11 +1959,14 @@ class PlayState extends MusicBeatState
 			pendingHoldNext = 0;
 		}
 
-		if (swagNote.mustPress)
+		// mustPress 表示当前由玩家命中; 对手谱面模式下, 这批音符来自原对手(左侧)轨道。
+		// 绘制位置按谱面原始归属确定, 避免只翻方向后仍被摆到右边玩家轨道。
+		var noteOnOriginalPlayerSide:Bool = ClientPrefs.data.scriptFeaturesOpponentMode ? !swagNote.mustPress : swagNote.mustPress;
+		if (noteOnOriginalPlayerSide)
 		{
 			swagNote.x += FlxG.width / 2; // general offset
 		}
-		else if(ClientPrefs.data.middleScroll)
+		else if(ClientPrefs.data.middleScroll && !ClientPrefs.data.scriptFeaturesOpponentMode)
 		{
 			swagNote.x += 310;
 			if(daNoteData > 1) //Up and Right
@@ -2014,8 +2014,9 @@ class PlayState extends MusicBeatState
 			oldNote.updateHitbox();
 		}
 
-		if (sustainNote.mustPress) sustainNote.x += FlxG.width / 2; // general offset
-		else if(ClientPrefs.data.middleScroll)
+		var noteOnOriginalPlayerSide:Bool = ClientPrefs.data.scriptFeaturesOpponentMode ? !sustainNote.mustPress : sustainNote.mustPress;
+		if (noteOnOriginalPlayerSide) sustainNote.x += FlxG.width / 2; // general offset
+		else if(ClientPrefs.data.middleScroll && !ClientPrefs.data.scriptFeaturesOpponentMode)
 		{
 			sustainNote.x += 310;
 			if(pendingHoldData > 1) //Up and Right
@@ -2091,13 +2092,16 @@ class PlayState extends MusicBeatState
 	public var skipArrowStartTween:Bool = false; //for lua
 	private function generateStaticArrows(player:Int):Void
 	{
-		var strumLineX:Float = ClientPrefs.data.middleScroll ? STRUM_X_MIDDLESCROLL : STRUM_X;
+		// 对手谱面模式要把可控轨道留在屏幕左侧, 不沿用 middleScroll 的居中偏移。
+		var strumLineX:Float = (ClientPrefs.data.middleScroll && !ClientPrefs.data.scriptFeaturesOpponentMode) ? STRUM_X_MIDDLESCROLL : STRUM_X;
 		var strumLineY:Float = ClientPrefs.data.downScroll ? (FlxG.height - 150) : 50;
+		// player=0 是原对手左侧, player=1 是原玩家右侧; 对手谱面模式改由玩家直接控制左侧。
+		var isControlledSide:Bool = ClientPrefs.data.scriptFeaturesOpponentMode ? (player == 0) : (player == 1);
 		for (i in 0...4)
 		{
 			// FlxG.log.add(i);
 			var targetAlpha:Float = 1;
-			if (player < 1)
+			if (!isControlledSide)
 			{
 				if(!ClientPrefs.data.opponentStrums) targetAlpha = 0;
 				else if(ClientPrefs.data.middleScroll) targetAlpha = 0.35;
@@ -2114,19 +2118,16 @@ class PlayState extends MusicBeatState
 			else
 				babyArrow.alpha = targetAlpha;
 
-			if (player == 1)
-				playerStrums.add(babyArrow);
-			else
+			// 保留左右两组轨道的标准位置; 只有原版 middleScroll 布局才额外挪动原对手组。
+			if (!ClientPrefs.data.scriptFeaturesOpponentMode && player < 1 && ClientPrefs.data.middleScroll)
 			{
-				if(ClientPrefs.data.middleScroll)
-				{
-					babyArrow.x += 310;
-					if(i > 1) { //Up and Right
-						babyArrow.x += FlxG.width / 2 + 25;
-					}
+				babyArrow.x += 310;
+				if(i > 1) { //Up and Right
+					babyArrow.x += FlxG.width / 2 + 25;
 				}
-				opponentStrums.add(babyArrow);
 			}
+			if (isControlledSide) playerStrums.add(babyArrow);
+			else opponentStrums.add(babyArrow);
 
 			strumLineNotes.add(babyArrow);
 			babyArrow.postAddedToGroup();
@@ -3264,6 +3265,7 @@ class PlayState extends MusicBeatState
 	public var transitioning = false;
 	public function endSong()
 	{
+		if (transitioning) return false;
 		//Should kill you if you tried to cheat
 		if(!startingSong) {
 			notes.forEach(function(daNote:Note) {
@@ -3334,13 +3336,7 @@ class PlayState extends MusicBeatState
 
 				if (storyPlaylist.length <= 0)
 				{
-					Mods.loadTopMod();
-					FlxG.sound.playMusic(Paths.music('freakyMenu'));
-					#if DISCORD_ALLOWED DiscordClient.resetClientID(); #end
-
-					MusicBeatState.switchState(new StoryMenuState());
-
-					// if ()
+					// Save campaign completion before presenting the final-song result.
 					if(!ClientPrefs.getGameplaySetting('practice') && !ClientPrefs.getGameplaySetting('botplay')) {
 						StoryMenuState.weekCompleted.set(WeekData.weeksList[storyWeek], true);
 						Highscore.saveWeekScore(WeekData.getWeekFileName(), campaignScore, storyDifficulty);
@@ -3349,6 +3345,7 @@ class PlayState extends MusicBeatState
 						FlxG.save.flush();
 					}
 					changedDifficulty = false;
+					showSongResult();
 				}
 				else
 				{
@@ -3371,17 +3368,26 @@ class PlayState extends MusicBeatState
 			}
 			else
 			{
-				trace('WENT BACK TO FREEPLAY??');
-				Mods.loadTopMod();
-				#if DISCORD_ALLOWED DiscordClient.resetClientID(); #end
-
-				MusicBeatState.switchState(new FreeplayState());
-				FlxG.sound.playMusic(Paths.music('freakyMenu'));
-				changedDifficulty = false;
+				showSongResult();
 			}
 			transitioning = true;
 		}
 		return true;
+	}
+	function showSongResult():Void
+	{
+		transitioning = true;
+		persistentUpdate = false;
+		persistentDraw = true;
+		openSubState(new substates.SongResultSubState(SONG.song, songScore, songMisses, ratingPercent, ratingName, function()
+		{
+			Mods.loadTopMod();
+			#if DISCORD_ALLOWED DiscordClient.resetClientID(); #end
+			FlxG.sound.playMusic(Paths.music('freakyMenu'));
+			changedDifficulty = false;
+			if (isStoryMode) MusicBeatState.switchState(new StoryMenuState());
+			else MusicBeatState.switchState(new FreeplayState());
+		}));
 	}
 
 	public function KillNotes() {

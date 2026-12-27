@@ -4,6 +4,7 @@ import lime.app.Promise;
 import lime.app.Future;
 
 import flixel.FlxState;
+import flixel.math.FlxRect;
 
 import openfl.utils.Assets;
 import lime.utils.Assets as LimeAssets;
@@ -11,6 +12,9 @@ import lime.utils.AssetLibrary;
 import lime.utils.AssetManifest;
 
 import backend.StageData;
+import ui.md3.MD3Theme;
+import ui.md3.MD3Rounded;
+import ui.md3.FrostPanel;
 
 import haxe.io.Path;
 
@@ -40,9 +44,12 @@ class LoadingState extends MusicBeatState
 
 	var funkay:FlxSprite;
 	var loadBar:FlxSprite;
+	var loadTrack:FlxSprite;
+	var loadBarWidth:Float = 0;
+	var loadBarRect:FlxRect;
 	override function create()
 	{
-		var bg:FlxSprite = new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, 0xffcaff4d);
+		var bg:FlxSprite = new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, MD3Theme.surface);
 		bg.antialiasing = ClientPrefs.data.antialiasing;
 		add(bg);
 		funkay = new FlxSprite(0, 0).loadGraphic(Paths.getPath('images/funkay.png', IMAGE));
@@ -53,8 +60,18 @@ class LoadingState extends MusicBeatState
 		funkay.scrollFactor.set();
 		funkay.screenCenter();
 
-		loadBar = new FlxSprite(0, FlxG.height - 20).makeGraphic(FlxG.width, 10, 0xffff16d2);
-		loadBar.screenCenter(X);
+		loadBarWidth = Math.max(1, Math.min(FlxG.width - 72, 920));
+		var barX:Float = (FlxG.width - loadBarWidth) / 2;
+		loadTrack = new FlxSprite(barX, FlxG.height - 42);
+		loadTrack.pixels = FrostPanel.skin(loadBarWidth, 18, 9);
+		loadTrack.color = MD3Theme.primaryContainer;
+		add(loadTrack);
+
+		loadBar = new FlxSprite(barX, FlxG.height - 42);
+		loadBar.pixels = MD3Rounded.createBitmap(loadBarWidth, 18, 9);
+		loadBar.color = MD3Theme.primary;
+		loadBarRect = FlxRect.get(0, 0, 0, 18);
+		loadBar.clipRect = loadBarRect;
 		add(loadBar);
 		
 		initSongsManifest().onComplete
@@ -120,7 +137,10 @@ class LoadingState extends MusicBeatState
 
 		if(callbacks != null) {
 			targetShit = FlxMath.remapToRange(callbacks.numRemaining / callbacks.length, 1, 0, 0, 1);
-			loadBar.scale.x += 0.5 * (targetShit - loadBar.scale.x);
+			var currentProgress:Float = loadBarRect.width / loadBarWidth;
+			currentProgress += 0.5 * (targetShit - currentProgress);
+			loadBarRect.width = loadBarWidth * currentProgress;
+			loadBar.clipRect = loadBarRect;
 		}
 	}
 	

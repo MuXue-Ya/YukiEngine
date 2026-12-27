@@ -16,6 +16,7 @@ import lime.system.Clipboard;
 import objects.Character;
 import objects.HealthIcon;
 import objects.Bar;
+import ui.md3.MD3EditorSkin;
 
 class CharacterEditorState extends MusicBeatState
 {
@@ -299,6 +300,8 @@ class CharacterEditorState extends MusicBeatState
 
 		UI_box.selected_tab_id = 'Settings';
 		UI_characterbox.selected_tab_id = 'Character';
+		MD3EditorSkin.styleTabMenu(UI_box);
+		MD3EditorSkin.styleTabMenu(UI_characterbox);
 	}
 
 	var ghostAlpha:Float = 0.6;

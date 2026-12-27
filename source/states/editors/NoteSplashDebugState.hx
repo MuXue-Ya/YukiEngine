@@ -5,6 +5,9 @@ import objects.StrumNote;
 import objects.NoteSplash;
 import flixel.addons.ui.FlxInputText;
 import flixel.addons.ui.FlxUINumericStepper;
+import ui.md3.MD3Theme;
+import ui.md3.MD3Rounded;
+import ui.md3.MD3EditorSkin;
 
 class NoteSplashDebugState extends MusicBeatState
 {
@@ -65,6 +68,11 @@ class NoteSplashDebugState extends MusicBeatState
 		//
 		var txtx = 60;
 		var txty = 640;
+		var controlsPanel:FlxSprite = new FlxSprite(40, 480);
+		controlsPanel.pixels = MD3Rounded.createBitmap(470, 240, MD3Theme.CORNER_LG);
+		controlsPanel.color = MD3Theme.surfaceContainer;
+		controlsPanel.alpha = 0.96;
+		add(controlsPanel);
 
 		var imageName:FlxText = new FlxText(txtx, txty - 120, 'Image Name:', 16);
 		add(imageName);
@@ -181,6 +189,18 @@ class NoteSplashDebugState extends MusicBeatState
 
 		loadFrames();
 		changeSelection();
+		MD3EditorSkin.styleText(imageName, MD3Theme.onSurfaceVariant, 14);
+		MD3EditorSkin.styleNode(imageInputText);
+		MD3EditorSkin.styleText(animName, MD3Theme.onSurfaceVariant, 14);
+		MD3EditorSkin.styleNode(nameInputText);
+		MD3EditorSkin.styleNode(stepperMinFps);
+		MD3EditorSkin.styleNode(stepperMaxFps);
+		MD3EditorSkin.styleText(offsetsText, MD3Theme.onSurface, 16);
+		MD3EditorSkin.styleText(curFrameText, MD3Theme.onSurface, 16);
+		MD3EditorSkin.styleText(curAnimText, MD3Theme.onSurface, 16);
+		MD3EditorSkin.styleText(text, MD3Theme.onSurfaceVariant, 14);
+		MD3EditorSkin.styleText(savedText, MD3Theme.primary, 20);
+		MD3EditorSkin.styleText(missingText, MD3Theme.onError, 24);
 
 		#if mobile
 		addVirtualPad('LEFT_FULL', 'NOTE_SPLASH_DEBUG');
