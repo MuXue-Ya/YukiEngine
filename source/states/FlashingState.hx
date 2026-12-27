@@ -36,12 +36,17 @@ class FlashingState extends MusicBeatState
 
 	override function update(elapsed:Float)
 	{
+		#if !mobile
+		backend.PcMouseMenu.ensureMouseActive();
+		FlxG.mouse.visible = true;
+		#end
 		if(!leftState) {
 			var back:Bool = controls.BACK;
+			#if !mobile
+			if (FlxG.mouse.justPressed) back = true;
+			#end
 			if (controls.ACCEPT || back) {
 				leftState = true;
-				FlxTransitionableState.skipNextTransIn = true;
-				FlxTransitionableState.skipNextTransOut = true;
 				if(!back) {
 					ClientPrefs.data.flashing = false;
 					ClientPrefs.saveSettings();

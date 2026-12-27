@@ -317,12 +317,13 @@ class MainMenuState extends MusicBeatState
 		if (!selectedSomethin)
 		{
 			#if !mobile
-			handleMouseMenu();
-			if (selectedSomethin) { super.update(elapsed); return; }
+			if (!selectedSomethin) handleMouseMenu();
 			#end
 
 			// 屏幕触控: 点卡片=选中, 再点已选中=确认, 上下滑动=换选
+			#if mobile
 			TouchMenuUtil.update(cards, curSelected, changeItem, function(i:Int) changeItem(i - curSelected), acceptItem);
+			#end
 
 			#if mobile
 			handleDonateTouch();

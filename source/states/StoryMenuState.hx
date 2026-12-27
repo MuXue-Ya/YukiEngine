@@ -333,8 +333,7 @@ class StoryMenuState extends MusicBeatState
 			TouchMenuUtil.update(rowCards, curWeek, touchChangeWeek, touchSelectWeek, touchAcceptWeek);
 			handleTouch();
 			#else
-			handleMouseMenu();
-			if (movedBack || selectedWeek) { super.update(elapsed); return; }
+			if (!movedBack && !selectedWeek) handleMouseMenu();
 			#end
 		}
 

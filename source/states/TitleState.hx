@@ -169,8 +169,7 @@ class TitleState extends MusicBeatState
 		MusicBeatState.switchState(new ChartingState());
 		#else
 		if(FlxG.save.data.flashing == null && !FlashingState.leftState) {
-			FlxTransitionableState.skipNextTransIn = true;
-			FlxTransitionableState.skipNextTransOut = true;
+			// PC: 不再强制跳过进入光敏提示页的转场
 			MusicBeatState.switchState(new FlashingState());
 		} else {
 			if (initialized)

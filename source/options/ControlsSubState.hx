@@ -279,9 +279,11 @@ class ControlsSubState extends MusicBeatSubstate
 
 		if(!binding)
 		{
+			var mouseClickedRow:Bool = false;
 			#if !mobile
-			if (handleMouseMenu()) { super.update(elapsed); return; }
+			mouseClickedRow = handleMouseMenu();
 			#end
+			if (!mouseClickedRow) {
 			if(controls.BACK)
 			{
 				close();
@@ -330,6 +332,7 @@ class ControlsSubState extends MusicBeatSubstate
 					updateText();
 					FlxG.sound.play(Paths.sound('cancelMenu'));
 				}
+			}
 			}
 		}
 		else
