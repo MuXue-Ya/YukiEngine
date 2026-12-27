@@ -1251,18 +1251,28 @@ class OptionsState extends MusicBeatState
 	{
 		bgImportBusy = false;
 		if (_bgFile == null) return;
-		var bytes:haxe.io.Bytes = _bgFile.data;
+		var bytes:haxe.io.Bytes = null;
+		// 桌面 FileDialog 只填 __path 不会自动 load 到 data 字段; 直接按路径读文件, 兼容手机 data 读取
+		#if sys
+		if (_bgFile.__path != null && sys.FileSystem.exists(_bgFile.__path))
+		{
+			try { bytes = sys.io.File.getBytes(_bgFile.__path); } catch(e:Dynamic) {}
+		}
+		#end
+		if (bytes == null) bytes = _bgFile.data;
 		if (bytes == null)
 		{
 			_bgFile = null;
-			PopUp.showAlert('导入失败', '没有读到图片数据，请重试。');
+			showImportAlert('导入失败', '没有读到图片数据，请重试。');
 			return;
 		}
 		try
 		{
-			var dir:String = mobile.backend.StorageSystem.getDirectory() + 'backgrounds';
+			// StorageSystem.getDirectory() 在桌面返回 Sys.getCwd() (末尾无斜杠), 用 Path.join 正确拼接
+			var baseDir:String = mobile.backend.StorageSystem.getDirectory();
+			var dir:String = haxe.io.Path.join([baseDir, 'backgrounds']);
 			if (!sys.FileSystem.exists(dir)) sys.FileSystem.createDirectory(dir);
-			var target:String = dir + '/menu.png';
+			var target:String = haxe.io.Path.join([dir, 'menu.png']);
 			sys.io.File.saveBytes(target, bytes);
 			Paths.resetCustomBackground();
 			// resetCustomBackground 会销毁旧贴图, 当前界面的 bg 精灵还引用着它 ——
@@ -1275,12 +1285,24 @@ class OptionsState extends MusicBeatState
 				Paths.fitBackground(bg);
 			}
 			_bgFile = null;
-			PopUp.showAlert('导入成功', '背景已更新，返回主菜单即可看到新背景。\n删除 .YukiEngine/backgrounds/menu.png 可恢复默认。');
+			showImportAlert('导入成功', '背景已更新，返回主菜单即可看到新背景。\n删除游戏目录下 backgrounds/menu.png 可恢复默认。');
 		}
 		catch (e:Dynamic)
 		{
 			_bgFile = null;
-			PopUp.showAlert('导入失败', '写入文件出错：' + e);
+			showImportAlert('导入失败', '写入文件出错：' + e);
+		}
+	}
+
+	function showImportAlert(title:String, message:String):Void
+	{
+		try
+		{
+			lime.app.Application.current.window.alert(message, title);
+		}
+		catch (e:Dynamic)
+		{
+			try { PopUp.showAlert(title, message); } catch(e2:Dynamic) {}
 		}
 	}
 
