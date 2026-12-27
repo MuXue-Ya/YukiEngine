@@ -22,6 +22,8 @@ class KpsCounter extends FlxSpriteGroup
 	var keyTexts:Array<FlxText> = [];
 	var keyBgs:Array<FlxSprite> = [];
 	var laneFlash:Array<Float> = [0.0, 0.0, 0.0, 0.0];
+	// 由 PlayState.keysCheck 每帧喂入的按住状态(与判定用同一份 holdStates, 手机多指也一致)
+	var heldNow:Array<Bool> = [false, false, false, false];
 	// 面板四个格子对应的判定轨道: 默认 A/S/W/D → 左/下/上/右
 	static var LANES:Array<String> = ['note_left', 'note_down', 'note_up', 'note_right'];
 	var controlsRef:backend.Controls = backend.Controls.instance;
@@ -96,6 +98,12 @@ class KpsCounter extends FlxSpriteGroup
 		add(totalText);
 	}
 
+	/** PlayState.keysCheck 每帧调用: 第 lane 轨当前是否按住(与判定共用 holdStates) */
+	public function setHeld(lane:Int, v:Bool):Void
+	{
+		if (lane >= 0 && lane < 4) heldNow[lane] = v;
+	}
+
 	public function onKeyPress(lane:Int):Void
 	{
 		if (lane < 0 || lane > 3) return;
@@ -142,11 +150,9 @@ class KpsCounter extends FlxSpriteGroup
 			kpsText.text = 'KPS\n' + recent.length;
 		}
 
-		if (controlsRef == null) return;
-
 		for (i in 0...4)
 		{
-			var held:Bool = controlsRef.pressed(LANES[i]);
+			var held:Bool = heldNow[i];
 
 			// ===== 拖条逻辑 =====
 			if (held && !trailGrowing[i])

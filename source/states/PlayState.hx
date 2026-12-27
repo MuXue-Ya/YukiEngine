@@ -667,6 +667,13 @@ class PlayState extends MusicBeatState
 		updateScore(false);
 		uiGroup.add(scoreTxt);
 
+		// 脚本功能: KPS 统计面板(勾选后显示在右下角)
+		if (ClientPrefs.data.scriptFeaturesKpsCounter)
+		{
+			kpsCounter = new backend.KpsCounter();
+			uiGroup.add(kpsCounter);
+		}
+
 		botplayTxt = new FlxText(400, timeBar.y + 55, FlxG.width - 800, "猫娘替你打喵", 32);
 		botplayTxt.setFormat(Paths.font("zhongwen.ttf"), 32, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		botplayTxt.scrollFactor.set();
@@ -3407,6 +3414,8 @@ class PlayState extends MusicBeatState
 	public var comboGroup:FlxSpriteGroup;
 	// Stores HUD Objects in a Group
 	public var uiGroup:FlxSpriteGroup;
+	// 脚本功能: KPS 统计面板
+	public var kpsCounter:backend.KpsCounter;
 	// Stores Note Objects in a Group
 	public var noteGroup:FlxTypedGroup<FlxBasic>;
 
@@ -3843,6 +3852,8 @@ class PlayState extends MusicBeatState
 			spr.playAnim('pressed');
 			spr.resetAnim = 0;
 		}
+		// 脚本功能: KPS 统计
+		if (kpsCounter != null) kpsCounter.onKeyPress(key);
 		callOnScripts('onKeyPress', [key]);
 	}
 
@@ -3926,6 +3937,11 @@ class PlayState extends MusicBeatState
 				if(releaseStates[i]) anyReleased = true;
 			}
 		}
+
+		// KPS 小键盘高亮/长条直接用判定同一份 holdStates(手机多指与判定一致)
+		if (kpsCounter != null)
+			for (i in 0...keysArray.length)
+				kpsCounter.setHeld(i, holdStates[i]);
 
 		// TO DO: Find a better way to handle controller inputs, this should work for now
 		if(controls.controllerMode && anyPressed)
