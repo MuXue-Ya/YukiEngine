@@ -348,9 +348,6 @@ class OptionsState extends MusicBeatState
 			['Time Left', 'Time Elapsed', 'Song Name', 'Disabled']);
 		addOption(option);
 
-		var option:Option = new Option('时间条渐变', "时间条的颜色从对手渐变到玩家。", 'timeBarGradient', 'bool');
-		addOption(option);
-
 		var option:Option = new Option('闪光效果', "如果你对闪光敏感，请关闭此项！", 'flashing', 'bool');
 		addOption(option);
 
@@ -555,6 +552,20 @@ class OptionsState extends MusicBeatState
 			'scriptFeaturesSpaceAction', 'bool'));
 		ret.push(new Option('游玩对手谱面:', "玩家与对手位置互换, 你来打对手的那一侧谱面(镜像模式)。下一首歌生效。",
 			'scriptFeaturesOpponentMode', 'bool'));
+		// 推条强度 0.0-5.0 滑条: 0=关闭, 值越大对手命中扣你血越多
+		var pushOpt:Option = new Option('对手推条强度:', "对手命中音符时反向扣你的血。0.0 = 关闭，最大 5.0。立即生效。",
+			'scriptFeaturesPushAmount', 'float');
+		pushOpt.changeValue = 0.1;
+		pushOpt.minValue = 0.0;
+		pushOpt.maxValue = 5.0;
+		pushOpt.decimals = 1;
+		ret.push(pushOpt);
+		// 平滑血条(从玩法调整挪过来): 血条显示缓动追真实血量, 判定仍用真实值
+		ret.push(new Option('平滑血条:', "血条显示值平滑缓动，不再一格一格跳。判定与死亡仍按真实血量。",
+			'scriptFeaturesSmoothHealth', 'bool'));
+		// 时间条渐变(从视觉效果挪过来)
+		ret.push(new Option('时间条渐变:', "时间条的颜色从对手色渐变到玩家色。",
+			'timeBarGradient', 'bool'));
 		return ret;
 	}
 

@@ -638,7 +638,8 @@ class PlayState extends MusicBeatState
 		uiGroup.add(healthBar);
 
 		// 平滑血条: Bar.percent 由 valueFunction 驱动(Bar 内部已 bound 0-2), 显示缓动而判定/死亡用真实值
-		if (ClientPrefs.data.gameplaySettings.get('smoothhealth') != false)
+		// 平滑血条开关: 脚本功能区(旧玩法调整键兼容: 未在新区关闭且旧键未显式关闭时保持开)
+		if (ClientPrefs.data.scriptFeaturesSmoothHealth && ClientPrefs.data.gameplaySettings.get('smoothhealth') != false)
 		{
 			healthBar.valueFunction = function() return smoothHealth;
 			smoothHealthOn = true;
@@ -4414,7 +4415,13 @@ class PlayState extends MusicBeatState
 
 		if(opponentVocals.length <= 0) vocals.volume = 1;
 		// 对手推条(玩法调整可开): 对手命中时反向扣血, 血量低于 0.1 就停手, 不会把玩家直接推死
-		if (health > 0.1 && ClientPrefs.getGameplaySetting('opponentpush') == true) health -= 0.023;
+		// 对手推条: 强度 0.0-5.0(脚本功能区); 0=关闭。伤害随强度线性放大(基础 0.023/次)
+		if (health > 0.1)
+		{
+			var pushAmt:Float = ClientPrefs.data.scriptFeaturesPushAmount;
+			if (pushAmt > 0 && !(ClientPrefs.getGameplaySetting('opponentpush') == false))
+				health -= 0.023 * pushAmt;
+		}
 		var oppLane:Int = Std.int(Math.abs(note.noteData)) % 4;
 		if (!_oppStrumConfirm[oppLane])
 		{
