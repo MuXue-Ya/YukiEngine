@@ -21,6 +21,7 @@ import objects.HealthIcon;
 import objects.MenuCharacter;
 import objects.MenuItem;
 import states.editors.MasterEditorMenu;
+import ui.md3.MD3EditorSkin;
 
 class WeekEditorState extends MusicBeatState
 {
@@ -125,6 +126,7 @@ class WeekEditorState extends MusicBeatState
 
 		UI_box.selected_tab_id = 'Week';
 		add(UI_box);
+		MD3EditorSkin.styleTabMenu(UI_box);
 
 		#if (android || desktop)
 		var loadWeekButton:FlxButton = new FlxButton(0, 650, "Load Week", function()
@@ -133,6 +135,7 @@ class WeekEditorState extends MusicBeatState
 		});
 		loadWeekButton.screenCenter(X);
 		loadWeekButton.x -= 120;
+		MD3EditorSkin.styleNode(loadWeekButton);
 		add(loadWeekButton);
 		#else
 		Application.current.window.alert('Sorry!', 'IOS Platform is not Suported.');
@@ -143,6 +146,7 @@ class WeekEditorState extends MusicBeatState
 			MusicBeatState.switchState(new WeekEditorFreeplayState(weekFile));
 		});
 		freeplayButton.screenCenter(X);
+		MD3EditorSkin.styleNode(freeplayButton);
 		add(freeplayButton);
 
 		var saveWeekButton:FlxButton = new FlxButton(0, 650, "Save Week", function()
@@ -151,6 +155,7 @@ class WeekEditorState extends MusicBeatState
 		});
 		saveWeekButton.screenCenter(X);
 		saveWeekButton.x += 120;
+		MD3EditorSkin.styleNode(saveWeekButton);
 		add(saveWeekButton);
 	}
 
@@ -719,6 +724,7 @@ class WeekEditorFreeplayState extends MusicBeatState
 		UI_box.selected_tab_id = 'Week';
 		addFreeplayUI();
 		add(UI_box);
+		MD3EditorSkin.styleTabMenu(UI_box);
 
 		var blackBlack:FlxSprite = new FlxSprite(0, 670).makeGraphic(FlxG.width, 50, FlxColor.BLACK);
 		blackBlack.alpha = 0.6;
@@ -730,6 +736,7 @@ class WeekEditorFreeplayState extends MusicBeatState
 		});
 		loadWeekButton.screenCenter(X);
 		loadWeekButton.x -= 120;
+		MD3EditorSkin.styleNode(loadWeekButton);
 		add(loadWeekButton);
 
 		var storyModeButton:FlxButton = new FlxButton(0, 685, "Story Mode", function()
@@ -737,6 +744,7 @@ class WeekEditorFreeplayState extends MusicBeatState
 			MusicBeatState.switchState(new WeekEditorState(weekFile));
 		});
 		storyModeButton.screenCenter(X);
+		MD3EditorSkin.styleNode(storyModeButton);
 		add(storyModeButton);
 
 		var saveWeekButton:FlxButton = new FlxButton(0, 685, "Save Week", function()
@@ -745,6 +753,7 @@ class WeekEditorFreeplayState extends MusicBeatState
 		});
 		saveWeekButton.screenCenter(X);
 		saveWeekButton.x += 120;
+		MD3EditorSkin.styleNode(saveWeekButton);
 		add(saveWeekButton);
 	}
 

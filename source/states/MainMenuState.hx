@@ -125,7 +125,7 @@ class MainMenuState extends MusicBeatState
 		add(editBtn);
 		editIcon = new FlxSprite(editBtn.x + 8, editBtn.y + 8);
 		editIcon.pixels = MD3Rounded.createIconMod(28, 3);
-		editIcon.color = 0xFFFFFFFF;
+		editIcon.color = MD3Theme.onSurface;
 		add(editIcon);
 
 		// ===== 右侧入口卡片列表 =====
@@ -155,7 +155,7 @@ class MainMenuState extends MusicBeatState
 
 			var icon:FlxSprite = new FlxSprite(listX + 18, cy + 18);
 			icon.pixels = MD3Rounded.createMenuIcon(optionShit[i], 28, 3);
-			icon.color = 0xFFFFFFFF;
+			icon.color = MD3Theme.onPrimaryContainer;
 			add(icon);
 			icons.push(icon);
 
@@ -174,14 +174,15 @@ class MainMenuState extends MusicBeatState
 			bars.push(bar);
 		}
 
-		// 入场动画: 右滑入 + 淡入(stagger), 目标透明度与选中态一致
+		// 轻量入场: 小幅位移与短淡入, 避免长队列等待
 		for (i in 0...optionShit.length)
 		{
 			var sel:Bool = (i == curSelected);
-			animateIn(cards[i], sel ? 1.0 : FrostPanel.cardAlpha(0.85), i * 0.04);
-			animateIn(iconBases[i], 1, i * 0.04);
-			animateIn(icons[i], 1, i * 0.04);
-			animateIn(nameTexts[i], sel ? 1 : 0.7, i * 0.04);
+			var delay:Float = i * 0.018;
+			animateIn(cards[i], sel ? 1.0 : FrostPanel.cardAlpha(0.9), delay);
+			animateIn(iconBases[i], 1, delay);
+			animateIn(icons[i], 1, delay);
+			animateIn(nameTexts[i], sel ? 1 : 0.82, delay);
 		}
 		refreshSelection();
 
@@ -201,13 +202,13 @@ class MainMenuState extends MusicBeatState
 		super.create();
 	}
 
-	// 入场: 记录目标位置后右偏50px+全透明, 再滑回
+	// 入场: 轻微右移后淡入
 	function animateIn(spr:FlxSprite, targetAlpha:Float, delay:Float):Void
 	{
 		var tx:Float = spr.x;
-		spr.x = tx + 50;
+		spr.x = tx + 16;
 		spr.alpha = 0;
-		FlxTween.tween(spr, {x: tx, alpha: targetAlpha}, 0.35, {startDelay: delay, ease: FlxEase.quadOut});
+		FlxTween.tween(spr, {x: tx, alpha: targetAlpha}, 0.22, {startDelay: delay, ease: FlxEase.quadOut});
 	}
 
 	function refreshSelection():Void
@@ -219,8 +220,9 @@ class MainMenuState extends MusicBeatState
 			cards[i].alpha = sel ? 1.0 : FrostPanel.cardAlpha(0.85);
 			bars[i].visible = sel;
 			iconBases[i].color = sel ? MD3Theme.primary : MD3Theme.primaryContainer;
+			icons[i].color = sel ? MD3Theme.onPrimary : MD3Theme.onPrimaryContainer;
 			nameTexts[i].color = sel ? MD3Theme.onSurface : MD3Theme.onSurfaceVariant;
-			nameTexts[i].alpha = sel ? 1 : 0.7;
+			nameTexts[i].alpha = sel ? 1 : 0.88;
 		}
 	}
 
@@ -241,13 +243,14 @@ class MainMenuState extends MusicBeatState
 
 		// 选中卡片颜色脉冲, 其他行淡出
 		cards[curSelected].color = MD3Theme.primary;
+		nameTexts[curSelected].color = MD3Theme.onPrimary;
 		for (i in 0...optionShit.length)
 		{
 			if (i == curSelected) continue;
 			fadeRow(i, 0.12);
 		}
 
-		new FlxTimer().start(0.35, function(t:FlxTimer)
+		new FlxTimer().start(0.18, function(t:FlxTimer)
 		{
 			switch (optionShit[curSelected])
 			{
@@ -361,6 +364,16 @@ class MainMenuState extends MusicBeatState
 	{
 		backend.PcMouseMenu.ensureMouseActive();
 		FlxG.mouse.visible = true;
+		if (FlxG.mouse.wheel != 0 && FlxG.mouse.x >= cards[0].x - 8
+			&& FlxG.mouse.x <= cards[0].x + cards[0].width + 8
+			&& FlxG.mouse.y >= cards[0].y - 12 && FlxG.mouse.y <= cards[cards.length - 1].y + cards[cards.length - 1].height + 12)
+			changeItem(FlxG.mouse.wheel > 0 ? -1 : 1);
+		if (FlxG.mouse.justPressed && editBtn != null && backend.PcMouseMenu.overIn(editBtn, 8))
+		{
+			selectedSomethin = true;
+			MusicBeatState.switchState(new MasterEditorMenu());
+			return;
+		}
 		for (i in 0...cards.length)
 		{
 			var c:FlxSprite = cards[i];
@@ -370,7 +383,7 @@ class MainMenuState extends MusicBeatState
 				if (i != curSelected && FlxG.mouse.justMoved) changeItem(i - curSelected);
 				if (FlxG.mouse.justPressed)
 				{
-					acceptItem();
+					if (i == curSelected) acceptItem(); else changeItem(i - curSelected);
 					return;
 				}
 			}

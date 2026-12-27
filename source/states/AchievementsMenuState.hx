@@ -5,6 +5,7 @@ import flixel.util.FlxSort;
 import ui.md3.FrostPanel;
 import ui.md3.MD3Rounded;
 import ui.md3.MD3Theme;
+import ui.md3.MD3Page;
 
 #if ACHIEVEMENTS_ALLOWED
 /**
@@ -114,29 +115,16 @@ class AchievementsMenuState extends MusicBeatState
 		add(shade);
 
 		// ===== 顶部标题 =====
-		backBtn = new FlxSprite(36, 18);
-		backBtn.pixels = FrostPanel.skin(44, 44, 22);
-		backBtn.color = MD3Theme.surfaceContainerHigh;
-		add(backBtn);
-		backIcon = new FlxSprite(backBtn.x + 8, backBtn.y + 8);
-		backIcon.pixels = MD3Rounded.createBackArrow(28, 3);
-		backIcon.color = 0xFFFFFFFF;
-		add(backIcon);
-
-		titleText = new FlxText(104, 18, 0, '成就', 24);
-		titleText.setFormat(Paths.font('zhongwen.ttf'), 24, MD3Theme.onSurface);
-		add(titleText);
-		titleLine = new FlxSprite(106, 52);
-		titleLine.pixels = MD3Rounded.createBitmap(34, 3, 1);
-		titleLine.color = MD3Theme.primary;
-		titleLine.alpha = 0.8;
-		add(titleLine);
+		var header = MD3Page.compactHeader(this, '成就');
+		backBtn = header.bg;
+		backIcon = header.icon;
+		titleText = header.title;
 
 		var unlockedN:Int = 0;
 		for (o in options) if (o.unlocked) unlockedN++;
-		hintText = new FlxText(104, 62, 0, '共 ' + options.length + ' 个 · 已解锁 ' + unlockedN + ' · 上下滑动切换', 12);
-		hintText.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant);
-		hintText.alpha = 0.8;
+		hintText = new FlxText(36, 62, 0, '共 ' + options.length + ' 个 · 已解锁 ' + unlockedN + ' · 上下滑动切换', MD3Theme.TYPE_LABEL);
+		hintText.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant);
+		hintText.alpha = 0.9;
 		add(hintText);
 
 		// ===== 列表 =====
@@ -233,9 +221,9 @@ class AchievementsMenuState extends MusicBeatState
 		add(barFill);
 		panelSprites.push(barFill);
 
-		tipText = new FlxText(panelX + 16, panelY + 462, panelW - 32, 'R 键 / 下方按钮 = 重置进度', 11);
-		tipText.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant, CENTER);
-		tipText.alpha = 0.55;
+		tipText = new FlxText(panelX + 16, panelY + 462, panelW - 32, 'R 键 / 下方按钮 = 重置进度', MD3Theme.TYPE_LABEL);
+		tipText.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, CENTER);
+		tipText.alpha = 0.88;
 		add(tipText);
 		panelTexts.push(tipText);
 
@@ -446,6 +434,13 @@ class AchievementsMenuState extends MusicBeatState
 
 		if (!goingBack)
 		{
+			#if !mobile
+			if (FlxG.mouse.wheel != 0
+				&& FlxG.mouse.x >= listX && FlxG.mouse.x <= listX + rowW
+				&& FlxG.mouse.y >= listTop && FlxG.mouse.y <= listBottom)
+				changeSelection(FlxG.mouse.wheel > 0 ? -1 : 1);
+			if (FlxG.mouse.justPressed) handleTap(FlxG.mouse.x, FlxG.mouse.y);
+			#end
 			if (options.length > 1)
 			{
 				if (controls.UI_UP_P || controls.UI_LEFT_P) changeSelection(-1);
@@ -504,7 +499,9 @@ class AchievementsMenuState extends MusicBeatState
 			if (!still) touchId = -1;
 		}
 	}
+	#end
 
+	// Shared mouse/touch hit-test: PC builds must compile this path too.
 	function handleTap(tx:Float, ty:Float):Void
 	{
 		if (tx >= backBtn.x - 8 && tx <= backBtn.x + backBtn.width + 8
@@ -531,7 +528,6 @@ class AchievementsMenuState extends MusicBeatState
 			}
 		}
 	}
-	#end
 
 	function makeAchievement(achievement:String, data:Achievement, unlocked:Bool, mod:String = null)
 	{
@@ -563,6 +559,9 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 	var yesText:FlxText;
 	var noText:FlxText;
 	var card:FlxSprite;
+	var inputDelay:Float = 0.22;
+	var modalFinished:Bool = false;
+	var pointerPoint:FlxPoint = FlxPoint.get();
 
 	public function new()
 	{
@@ -651,20 +650,33 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 
 	override function update(elapsed:Float)
 	{
+		if (modalFinished) return;
+		inputDelay -= elapsed;
+		super.update(elapsed);
+		if (inputDelay > 0) return;
 		if (controls.BACK)
 		{
+			modalFinished = true;
 			close();
 			FlxG.sound.play(Paths.sound('cancelMenu'));
 			return;
 		}
 
-		super.update(elapsed);
-
 		if (controls.UI_LEFT_P || controls.UI_RIGHT_P) toggle();
-		if (controls.ACCEPT) confirm();
-		#if mobile
-		handleTouch();
-		#end
+		if (controls.ACCEPT) { confirm(); return; }
+		FlxG.mouse.getScreenPosition(FlxG.camera, pointerPoint);
+		if (FlxG.mouse.justPressed)
+		{
+			if (hit(pointerPoint.x, pointerPoint.y, yesBtn)) { onYes = true; refreshButtons(); confirm(); return; }
+			if (hit(pointerPoint.x, pointerPoint.y, noBtn)) { onYes = false; refreshButtons(); confirm(); return; }
+		}
+		for (touch in FlxG.touches.list)
+		{
+			if (!touch.justPressed) continue;
+			touch.getScreenPosition(FlxG.camera, pointerPoint);
+			if (hit(pointerPoint.x, pointerPoint.y, yesBtn)) { onYes = true; refreshButtons(); confirm(); return; }
+			if (hit(pointerPoint.x, pointerPoint.y, noBtn)) { onYes = false; refreshButtons(); confirm(); return; }
+		}
 	}
 
 	function toggle():Void
@@ -684,6 +696,8 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 
 	function confirm():Void
 	{
+		if (modalFinished) return;
+		modalFinished = true;
 		if (onYes)
 		{
 			var state:AchievementsMenuState = cast FlxG.state;
@@ -704,21 +718,15 @@ class ResetAchievementSubstate extends MusicBeatSubstate
 		close();
 	}
 
-	#if mobile
-	function handleTouch():Void
+	override function destroy():Void
 	{
-		for (touch in FlxG.touches.list)
-		{
-			if (!touch.justPressed) continue;
-			if (hit(touch.x, touch.y, yesBtn)) { onYes = true; refreshButtons(); confirm(); return; }
-			if (hit(touch.x, touch.y, noBtn)) { onYes = false; refreshButtons(); confirm(); return; }
-		}
+		pointerPoint.put();
+		super.destroy();
 	}
 
 	inline function hit(tx:Float, ty:Float, b:FlxSprite):Bool
 	{
 		return b != null && b.visible && tx >= b.x - 6 && tx <= b.x + b.width + 6 && ty >= b.y - 6 && ty <= b.y + b.height + 6;
 	}
-	#end
 }
 #end

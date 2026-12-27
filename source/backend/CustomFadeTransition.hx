@@ -1,93 +1,139 @@
 package backend;
 
-import flixel.util.FlxGradient;
+import ui.md3.MD3Rounded;
+import ui.md3.MD3Theme;
 
-class CustomFadeTransition extends MusicBeatSubstate {
+/** 主题表面淡化与转场层轻缩放；业务状态在遮罩完全覆盖后切换。 */
+class CustomFadeTransition extends MusicBeatSubstate
+{
 	public static var finishCallback:Void->Void;
-	var isTransIn:Bool = false;
-	var transBlack:FlxSprite;
-	var transGradient:FlxSprite;
-	var transCam:flixel.FlxCamera;
+	public static var isSwitching(default, null):Bool = false;
 
+	var isTransIn:Bool;
+	var transCam:FlxCamera;
+	var wash:FlxSprite;
+	var accent:FlxSprite;
+	var sparkleL:FlxSprite;
+	var sparkleR:FlxSprite;
 	var duration:Float;
+	var elapsedTime:Float = 0;
+	var completed:Bool = false;
+	var coverWidth:Int = 0;
+	var coverHeight:Int = 0;
+
 	public function new(duration:Float, isTransIn:Bool)
 	{
-		this.duration = duration;
-		this.isTransIn = isTransIn;
 		super();
+		this.duration = Math.max(0, duration);
+		this.isTransIn = isTransIn;
+		if (!isTransIn) isSwitching = true;
 	}
 
-	override function create()
+	override function create():Void
 	{
-		// 专用最顶层转场相机: 防止 MusicBeatState.initPsychCamera() 的 FlxG.cameras.reset() 把转场相机清掉
-		if (transCam == null)
-		{
-			transCam = new flixel.FlxCamera(0, 0, Std.int(FlxG.width), Std.int(FlxG.height), 1);
-			transCam.bgColor.alpha = 0;
-			FlxG.cameras.add(transCam, false);
-		}
-		cameras = [transCam];
-		var width:Int = Std.int(FlxG.width / Math.max(transCam.zoom, 0.001));
-		var height:Int = Std.int(FlxG.height / Math.max(transCam.zoom, 0.001));
-		transGradient = FlxGradient.createGradientFlxSprite(1, height, (isTransIn ? [0x0, FlxColor.BLACK] : [FlxColor.BLACK, 0x0]));
-		transGradient.scale.x = width;
-		transGradient.updateHitbox();
-		transGradient.scrollFactor.set();
-		transGradient.screenCenter(X);
-		add(transGradient);
+		ensureCamera();
+		wash = new FlxSprite().makeGraphic(1, 1, MD3Theme.surface);
+		wash.scrollFactor.set();
+		add(wash);
 
-		transBlack = new FlxSprite().makeGraphic(1, 1, FlxColor.BLACK);
-		transBlack.scale.set(width, height + 400);
-		transBlack.updateHitbox();
-		transBlack.scrollFactor.set();
-		transBlack.screenCenter(X);
-		add(transBlack);
+		accent = new FlxSprite();
+		accent.pixels = MD3Rounded.createBitmap(96, 8, 4);
+		accent.color = MD3Theme.primary;
+		accent.scrollFactor.set();
+		add(accent);
+		sparkleL = new FlxSprite();
+		sparkleL.pixels = MD3Rounded.createIconSparkle(24, 2);
+		sparkleL.color = MD3Theme.secondary;
+		sparkleL.scrollFactor.set();
+		add(sparkleL);
+		sparkleR = new FlxSprite();
+		sparkleR.pixels = MD3Rounded.createIconSparkle(16, 2);
+		sparkleR.color = MD3Theme.tertiary;
+		sparkleR.scrollFactor.set();
+		add(sparkleR);
 
-		if(isTransIn)
-			transGradient.y = transBlack.y - transBlack.height;
-		else
-			transGradient.y = -transGradient.height;
-
+		refreshVisuals(0);
 		super.create();
 	}
 
-	override function update(elapsed:Float) {
-		// 自检: 若界面代码中途执行了 FlxG.cameras.reset() 导致专用转场相机被移除, 立即重新挂到最顶层
-		if (transCam != null)
+	function ensureCamera():Void
+	{
+		// A scene may reset the camera list while this substate is opening.
+		if (transCam == null || transCam.flashSprite == null)
 		{
-			if (FlxG.cameras.list.indexOf(transCam) < 0)
-				FlxG.cameras.add(transCam, false);
+			transCam = new FlxCamera(0, 0, FlxG.width, FlxG.height, 1);
+			transCam.bgColor = 0;
+			FlxG.cameras.add(transCam, false);
 			cameras = [transCam];
 		}
-		super.update(elapsed);
+		else if (FlxG.cameras.list.indexOf(transCam) < 0)
+			FlxG.cameras.add(transCam, false);
+	}
 
-		final height:Float = FlxG.height * Math.max((transCam != null ? transCam.zoom : 1), 0.001);
-		final targetPos:Float = transGradient.height + 50 * Math.max((transCam != null ? transCam.zoom : 1), 0.001);
-		if(duration > 0)
-			transGradient.y += (height + targetPos) * elapsed / duration;
-		else
-			transGradient.y = (targetPos) * elapsed;
-
-		if(isTransIn)
-			transBlack.y = transGradient.y + transGradient.height;
-		else
-			transBlack.y = transGradient.y - transBlack.height;
-
-		if(transGradient.y >= targetPos)
+	function refreshVisuals(progress:Float):Void
+	{
+		var eased:Float = progress * progress * (3 - 2 * progress);
+		var coverage:Float = isTransIn ? 1 - eased : eased;
+		wash.alpha = coverage;
+		if (coverWidth != FlxG.width || coverHeight != FlxG.height)
 		{
-			close();
-			if(finishCallback != null) finishCallback();
-			finishCallback = null;
+			coverWidth = FlxG.width;
+			coverHeight = FlxG.height;
+			transCam.setSize(coverWidth, coverHeight);
+			wash.scale.set(coverWidth + 8, coverHeight + 8);
+			wash.updateHitbox();
+			wash.screenCenter();
 		}
+
+		// Scale the small transition motif while all game/HUD camera transforms stay owned by their scenes.
+		var scale:Float = 0.94 + 0.06 * coverage + Math.sin(progress * Math.PI) * 0.025;
+		accent.scale.set(scale, 1);
+		accent.alpha = coverage;
+		accent.setPosition((FlxG.width - accent.width) * 0.5, FlxG.height * 0.5 - 4);
+		sparkleL.scale.set(scale, scale);
+		sparkleL.alpha = coverage;
+		sparkleL.setPosition(FlxG.width * 0.5 - 88, FlxG.height * 0.5 - 12);
+		sparkleR.scale.set(scale, scale);
+		sparkleR.alpha = coverage;
+		sparkleR.setPosition(FlxG.width * 0.5 + 66, FlxG.height * 0.5 - 24);
+	}
+
+	override function update(elapsed:Float):Void
+	{
+		if (completed) return;
+		ensureCamera();
+		super.update(elapsed);
+		elapsedTime += elapsed;
+		var progress:Float = duration > 0 ? Math.min(1, elapsedTime / duration) : 1;
+		refreshVisuals(progress);
+		if (progress < 1) return;
+
+		completed = true;
+		// Only outgoing transitions own the state-switch callback.
+		var callback:Void->Void = null;
+		if (!isTransIn)
+		{
+			callback = finishCallback;
+			finishCallback = null;
+			isSwitching = false;
+		}
+		close();
+		if (callback != null) callback();
 	}
 
 	override function destroy():Void
 	{
-		if (transCam != null)
+		if (!isTransIn)
 		{
-			FlxG.cameras.remove(transCam, true);
-			transCam = null;
+			isSwitching = false;
+			if (!completed) finishCallback = null;
 		}
+		if (transCam != null && transCam.flashSprite != null)
+		{
+			if (FlxG.cameras.list.indexOf(transCam) >= 0) FlxG.cameras.remove(transCam, true);
+			else transCam.destroy();
+		}
+		transCam = null;
 		super.destroy();
 	}
 }

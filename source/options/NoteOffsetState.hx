@@ -1,9 +1,15 @@
 package options;
 
 import backend.StageData;
+import backend.KpsCounter;
 import objects.Character;
 import objects.Bar;
+import flixel.math.FlxRect;
 import flixel.addons.display.shapes.FlxShapeCircle;
+import ui.md3.MD3Page;
+import ui.md3.MD3Rounded;
+import ui.md3.MD3Theme;
+import ui.md3.FrostPanel;
 
 import states.stages.StageWeek1 as BackgroundStage;
 
@@ -31,6 +37,31 @@ class NoteOffsetState extends MusicBeatState
 	var beatTween:FlxTween;
 
 	var changeModeText:FlxText;
+	var backButton:FlxSprite;
+	var modeButton:FlxSprite;
+	var modeButtonIcon:FlxSprite;
+	var headerCard:FlxSprite;
+	var offsetPanel:FlxSprite;
+	var offsetTrack:FlxSprite;
+	var offsetFill:FlxSprite;
+	var offsetThumb:FlxSprite;
+	var offsetScaleText:FlxText;
+	var offsetFillRect:FlxRect = new FlxRect();
+	var lastOffsetVisualValue:Float = Math.NaN;
+	var modePointer:FlxPoint = new FlxPoint();
+	var offsetDragging:Bool = false;
+	var offsetTouchId:Int = -1;
+	var offsetTouchDragging:Bool = false;
+
+	var holdTime:Float = 0;
+	var onComboMenu:Bool = true;
+	var holdingObjectType:Null<Bool> = null;
+	var kpsPreview:KpsCounter = null;
+	var holdingKps:Bool = false;
+	var startKpsOffset:FlxPoint = FlxPoint.get();
+	var startKpsMouse:FlxPoint = FlxPoint.get();
+	var startMousePos:FlxPoint = new FlxPoint();
+	var startComboOffset:FlxPoint = new FlxPoint();
 
 	var controllerPointer:FlxSprite;
 	var _lastControllerMode:Bool = false;
@@ -92,14 +123,9 @@ class NoteOffsetState extends MusicBeatState
 		// KPS 面板预览(脚本功能开启时显示): 与连击一样可拖拽定位置
 		if (ClientPrefs.data.scriptFeaturesKpsCounter)
 		{
-			kpsPreview = new FlxSprite().makeGraphic(280, 96, 0x88202026);
+			kpsPreview = new KpsCounter(true);
 			kpsPreview.cameras = [camHUD];
 			add(kpsPreview);
-			var kpsHint:FlxText = new FlxText(0, 0, 280, 'KPS 面板\n(拖我)', 16);
-			kpsHint.setFormat(Paths.font("zhongwen.ttf"), 16, FlxColor.WHITE, CENTER, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-			kpsHint.cameras = [camHUD];
-			add(kpsHint);
-			kpsHintRef = kpsHint;
 		}
 
 		var seperatedScore:Array<Int> = [];
@@ -158,19 +184,58 @@ class NoteOffsetState extends MusicBeatState
 
 		///////////////////////
 
-		var blackBox:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, 40, FlxColor.BLACK);
-		blackBox.scrollFactor.set();
-		blackBox.alpha = 0.6;
-		blackBox.cameras = [camHUD];
-		add(blackBox);
+		headerCard = new FlxSprite(24, 12);
+		headerCard.pixels = FrostPanel.skin(FlxG.width - 48, 52, MD3Theme.CORNER_LG);
+		headerCard.color = MD3Theme.surfaceContainer;
+		headerCard.alpha = FrostPanel.cardAlpha(0.96);
+		headerCard.cameras = [camHUD];
+		add(headerCard);
 
-		changeModeText = new FlxText(0, 4, FlxG.width, "", 32);
-		changeModeText.setFormat(Paths.font("zhongwen.ttf"), 32, FlxColor.WHITE, CENTER);
+		changeModeText = new FlxText(36, 20, FlxG.width - 230, "", 22);
+		changeModeText.setFormat(Paths.font("zhongwen.ttf"), 22, MD3Theme.onSurface, CENTER);
 		changeModeText.scrollFactor.set();
 		changeModeText.cameras = [camHUD];
 		add(changeModeText);
+
+		var backPair = MD3Page.backButton(this);
+		backButton = backPair.bg;
+		backButton.cameras = [camHUD];
+		backPair.icon.cameras = [camHUD];
+		var modePair = MD3Page.button(this, backButton.x - MD3Page.BTN - MD3Page.BTN_GAP, MD3Page.BTN_TOP,
+			MD3Rounded.createIconClock(26, 2));
+		modeButton = modePair.bg;
+		modeButtonIcon = modePair.icon;
+		modeButton.cameras = [camHUD];
+		modeButtonIcon.cameras = [camHUD];
+
+		var offsetY:Float = FlxG.height - 90;
+		offsetPanel = new FlxSprite(FlxG.width / 2 - 286, offsetY - 38);
+		offsetPanel.pixels = FrostPanel.skin(572, 54, MD3Theme.CORNER_MD);
+		offsetPanel.color = MD3Theme.surfaceBright;
+		offsetPanel.alpha = FrostPanel.cardAlpha(0.98);
+		offsetPanel.cameras = [camHUD];
+		add(offsetPanel);
+		offsetScaleText = new FlxText(FlxG.width / 2 - 280, offsetY - 26, 560, '', 14);
+		offsetScaleText.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSurfaceVariant, CENTER);
+		offsetScaleText.cameras = [camHUD];
+		add(offsetScaleText);
+		offsetTrack = new FlxSprite(FlxG.width / 2 - 260, offsetY);
+		offsetTrack.pixels = MD3Rounded.createBitmap(520, 10, 5);
+		offsetTrack.color = MD3Theme.primaryContainer;
+		offsetTrack.cameras = [camHUD];
+		add(offsetTrack);
+		offsetFill = new FlxSprite(offsetTrack.x, offsetTrack.y);
+		offsetFill.pixels = MD3Rounded.createBitmap(520, 10, 5);
+		offsetFill.color = MD3Theme.primary;
+		offsetFill.cameras = [camHUD];
+		add(offsetFill);
+		offsetThumb = new FlxSprite();
+		offsetThumb.pixels = MD3Rounded.createBitmap(24, 24, 12);
+		offsetThumb.color = MD3Theme.primary;
+		offsetThumb.cameras = [camHUD];
+		add(offsetThumb);
 		
-		controllerPointer = new FlxShapeCircle(0, 0, 20, {thickness: 0}, FlxColor.WHITE);
+		controllerPointer = new FlxShapeCircle(0, 0, 20, {thickness: 0}, MD3Theme.primary);
 		controllerPointer.offset.set(20, 20);
 		controllerPointer.screenCenter();
 		controllerPointer.alpha = 0.6;
@@ -190,19 +255,6 @@ class NoteOffsetState extends MusicBeatState
 
 		super.create();
 	}
-
-	var holdTime:Float = 0;
-	var onComboMenu:Bool = true;
-	var holdingObjectType:Null<Bool> = null;
-	// KPS 面板预览(脚本功能): 与连击数字/评分同样可拖拽, 保存到 kpsCounterOffset
-	var kpsPreview:FlxSprite = null;
-	var kpsHintRef:FlxText = null;
-	var holdingKps:Bool = false;
-	var startKpsOffset:FlxPoint = FlxPoint.get();
-	var startKpsMouse:FlxPoint = FlxPoint.get();
-
-	var startMousePos:FlxPoint = new FlxPoint();
-	var startComboOffset:FlxPoint = new FlxPoint();
 
 	override public function update(elapsed:Float)
 	{
@@ -347,7 +399,7 @@ class NoteOffsetState extends MusicBeatState
 					startComboOffset.y = ClientPrefs.data.comboOffset[1];
 					//trace('heya');
 				}
-				else if (kpsPreview != null && startMousePos.x - kpsPreview.x >= 0 && startMousePos.x - kpsPreview.x <= kpsPreview.width &&
+				else if (onComboMenu && kpsPreview != null && startMousePos.x - kpsPreview.x >= 0 && startMousePos.x - kpsPreview.x <= kpsPreview.width &&
 						 startMousePos.y - kpsPreview.y >= 0 && startMousePos.y - kpsPreview.y <= kpsPreview.height)
 				{
 					holdingKps = true;
@@ -379,13 +431,13 @@ class NoteOffsetState extends MusicBeatState
 			}
 
 			// KPS 面板拖拽(脚本功能): 与连击拖拽同手感, 松手保存
-			if (holdingKps && kpsPreview != null && (FlxG.mouse.justMoved || analogMoved))
+			if (onComboMenu && holdingKps && kpsPreview != null && (FlxG.mouse.justMoved || analogMoved))
 			{
 				var kpsMouse:FlxPoint = (!controls.controllerMode)
 					? FlxG.mouse.getScreenPosition(camHUD)
 					: controllerPointer.getScreenPosition(camHUD);
 				ClientPrefs.data.kpsCounterOffset[0] = Math.round((kpsMouse.x - startKpsMouse.x) + startKpsOffset.x);
-				ClientPrefs.data.kpsCounterOffset[1] = -Math.round((kpsMouse.y - startKpsMouse.y) - startKpsOffset.y);
+				ClientPrefs.data.kpsCounterOffset[1] = Math.round((kpsMouse.y - startKpsMouse.y) + startKpsOffset.y);
 				repositionKps();
 			}
 
@@ -438,7 +490,7 @@ class NoteOffsetState extends MusicBeatState
 			}
 		}
 
-		if((!controls.controllerMode && controls.ACCEPT) ||
+		if((!controls.controllerMode && controls.ACCEPT && !FlxG.mouse.justPressed) ||
 		(controls.controllerMode && FlxG.gamepads.anyJustPressed(START)))
 		{
 			onComboMenu = !onComboMenu;
@@ -447,21 +499,90 @@ class NoteOffsetState extends MusicBeatState
 
 		if(controls.BACK)
 		{
-			if(zoomTween != null) zoomTween.cancel();
-			if(beatTween != null) beatTween.cancel();
-
-			persistentUpdate = false;
-			MusicBeatState.switchState(new options.OptionsState());
-			if(OptionsState.onPlayState)
-			{
-				if(ClientPrefs.data.pauseMusic != 'None')
-					FlxG.sound.playMusic(Paths.music(Paths.formatToSongPath(ClientPrefs.data.pauseMusic)));
-				else
-					FlxG.sound.music.volume = 0;
-			}
-			else FlxG.sound.playMusic(Paths.music('freakyMenu'));
-			FlxG.mouse.visible = false;
+			leaveOffsetMenu();
+			return;
 		}
+
+		// Keep pointer coordinates and controls in the HUD camera's coordinate space.
+		FlxG.mouse.getScreenPosition(camHUD, modePointer);
+		if (FlxG.mouse.justPressed && hit(modePointer.x, modePointer.y, backButton, 8))
+		{
+			leaveOffsetMenu();
+			return;
+		}
+		if (FlxG.mouse.justPressed && hit(modePointer.x, modePointer.y, modeButton, 8))
+		{
+			onComboMenu = !onComboMenu;
+			updateMode();
+		}
+		if (FlxG.mouse.justPressed && !onComboMenu && hit(modePointer.x, modePointer.y, offsetTrack, 20))
+		{
+			offsetDragging = true;
+			setOffsetFromX(modePointer.x);
+		}
+		if (offsetDragging)
+		{
+			if (FlxG.mouse.pressed && !onComboMenu) setOffsetFromX(modePointer.x);
+			else if (!FlxG.mouse.pressed)
+			{
+				offsetDragging = false;
+				ClientPrefs.saveSettings();
+			}
+		}
+		#if mobile
+		for (touch in FlxG.touches.list)
+		{
+			touch.getScreenPosition(camHUD, modePointer);
+			if (touch.justPressed && offsetTouchId == -1)
+			{
+				if (hit(modePointer.x, modePointer.y, backButton, 8))
+				{
+					leaveOffsetMenu();
+					return;
+				}
+				if (hit(modePointer.x, modePointer.y, modeButton, 8))
+				{
+					onComboMenu = !onComboMenu;
+					updateMode();
+				}
+				if (!onComboMenu && hit(modePointer.x, modePointer.y, offsetTrack, 20))
+				{
+					offsetTouchId = touch.touchPointID;
+					offsetTouchDragging = true;
+					setOffsetFromX(modePointer.x);
+				}
+				else if (onComboMenu && kpsPreview != null && hit(modePointer.x, modePointer.y, kpsPreview, 0))
+				{
+					offsetTouchId = touch.touchPointID;
+					offsetTouchDragging = false;
+					holdingKps = true;
+					startKpsOffset.set(ClientPrefs.data.kpsCounterOffset[0], ClientPrefs.data.kpsCounterOffset[1]);
+					startKpsMouse.set(modePointer.x, modePointer.y);
+				}
+			}
+			if (touch.touchPointID == offsetTouchId)
+			{
+				if (touch.pressed)
+				{
+					if (offsetTouchDragging && !onComboMenu) setOffsetFromX(modePointer.x);
+					if (holdingKps && onComboMenu && kpsPreview != null)
+					{
+						ClientPrefs.data.kpsCounterOffset[0] = Math.round(modePointer.x - startKpsMouse.x + startKpsOffset.x);
+						ClientPrefs.data.kpsCounterOffset[1] = Math.round(modePointer.y - startKpsMouse.y + startKpsOffset.y);
+						repositionKps();
+					}
+				}
+				if (touch.justReleased)
+				{
+					if (holdingKps || offsetTouchDragging) ClientPrefs.saveSettings();
+					holdingKps = false;
+					offsetTouchDragging = false;
+					offsetTouchId = -1;
+				}
+			}
+		}
+		#end
+		updateOffsetVisual();
 
 		Conductor.songPosition = FlxG.sound.music.time;
 		super.update(elapsed);
@@ -533,9 +654,8 @@ class NoteOffsetState extends MusicBeatState
 			offX = ClientPrefs.data.kpsCounterOffset[0];
 			offY = ClientPrefs.data.kpsCounterOffset[1];
 		}
-		kpsPreview.x = FlxG.width - 280 - 16 + offX;
-		kpsPreview.y = FlxG.height - 96 - 76 + offY;
-		if (kpsHintRef != null) { kpsHintRef.x = kpsPreview.x; kpsHintRef.y = kpsPreview.y + 20; }
+			kpsPreview.x = FlxG.width - KpsCounter.WIDTH - 16 + offX;
+			kpsPreview.y = FlxG.height - KpsCounter.HEIGHT - 76 + offY;
 	}
 
 	function createTexts()
@@ -574,6 +694,49 @@ class NoteOffsetState extends MusicBeatState
 	{
 		ClientPrefs.data.noteOffset = Math.round(barPercent);
 		timeTxt.text = 'Current offset: ' + Math.floor(barPercent) + ' ms';
+		updateOffsetVisual();
+	}
+
+	function leaveOffsetMenu():Void
+	{
+		if (zoomTween != null) zoomTween.cancel();
+		if (beatTween != null) beatTween.cancel();
+		ClientPrefs.saveSettings();
+		persistentUpdate = false;
+		MusicBeatState.switchState(new options.OptionsState());
+		if (OptionsState.onPlayState)
+		{
+			if (ClientPrefs.data.pauseMusic != 'None')
+				FlxG.sound.playMusic(Paths.music(Paths.formatToSongPath(ClientPrefs.data.pauseMusic)));
+			else FlxG.sound.music.volume = 0;
+		}
+		else FlxG.sound.playMusic(Paths.music('freakyMenu'));
+		FlxG.mouse.visible = false;
+	}
+
+	function hit(px:Float, py:Float, sprite:FlxSprite, padding:Float = 0):Bool
+	{
+		return sprite != null && sprite.visible && px >= sprite.x - padding && px <= sprite.x + sprite.width + padding
+			&& py >= sprite.y - padding && py <= sprite.y + sprite.height + padding;
+	}
+
+	function setOffsetFromX(px:Float):Void
+	{
+		barPercent = Math.round(FlxMath.bound((px - offsetTrack.x) / offsetTrack.width, 0, 1) * (delayMax - delayMin) + delayMin);
+		updateNoteDelay();
+	}
+
+	function updateOffsetVisual():Void
+	{
+		if (offsetTrack == null || offsetFill == null || offsetThumb == null || offsetScaleText == null) return;
+		if (lastOffsetVisualValue == barPercent) return;
+		lastOffsetVisualValue = barPercent;
+		var ratio:Float = FlxMath.bound((barPercent - delayMin) / (delayMax - delayMin), 0, 1);
+		offsetFillRect.set(0, 0, offsetTrack.width * ratio, offsetTrack.height);
+		offsetFill.clipRect = offsetFillRect;
+		offsetFill.clipRect = offsetFill.clipRect;
+		offsetThumb.setPosition(offsetTrack.x + offsetTrack.width * ratio - offsetThumb.width / 2, offsetTrack.y + (offsetTrack.height - offsetThumb.height) / 2);
+		offsetScaleText.text = '−500 毫秒    当前值：' + Math.round(barPercent) + ' ms    +500 毫秒';
 	}
 
 	function updateMode()
@@ -582,8 +745,13 @@ class NoteOffsetState extends MusicBeatState
 		comboNums.visible = onComboMenu;
 		dumbTexts.visible = onComboMenu;
 		
-		timeBar.visible = !onComboMenu;
-		timeTxt.visible = !onComboMenu;
+		timeBar.visible = false;
+		timeTxt.visible = false;
+		offsetPanel.visible = !onComboMenu;
+		offsetScaleText.visible = !onComboMenu;
+		offsetTrack.visible = !onComboMenu;
+		offsetFill.visible = !onComboMenu;
+		offsetThumb.visible = !onComboMenu;
 		#if mobile virtualPad.getButton('buttonLeft').visible = virtualPad.getButton('buttonRight').visible = !onComboMenu; #end
 		beatText.visible = !onComboMenu;
 
@@ -595,18 +763,6 @@ class NoteOffsetState extends MusicBeatState
 			controllerPointer.visible = controls.controllerMode;
 		}
 
-		var str:String;
-		var str2:String;
-		if(onComboMenu)
-			str = 'Combo Offset';
-		else
-			str = 'Note/Beat Delay';
-
-		if(!controls.controllerMode)
-			str2 = '(Press Accept to Switch)';
-		else
-			str2 = '(Press Start to Switch)';
-
-		changeModeText.text = '< ${str.toUpperCase()} ${str2.toUpperCase()} >';
+		changeModeText.text = onComboMenu ? '连击偏移' : '音符延迟';
 	}
 }

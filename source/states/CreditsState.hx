@@ -3,6 +3,7 @@ package states;
 import ui.md3.FrostPanel;
 import ui.md3.MD3Rounded;
 import ui.md3.MD3Theme;
+import ui.md3.MD3Page;
 
 /**
  * 制作组 (MD3): 版式/动画与选曲页(FreeplayState)完全一致 ——
@@ -152,26 +153,13 @@ class CreditsState extends MusicBeatState
 		add(shade);
 
 		// ===== 顶部标题(与选曲页同款) =====
-		backBtn = new FlxSprite(36, 18);
-		backBtn.pixels = FrostPanel.skin(44, 44, 22);
-		backBtn.color = MD3Theme.surfaceContainerHigh;
-		add(backBtn);
-		backIcon = new FlxSprite(backBtn.x + 8, backBtn.y + 8);
-		backIcon.pixels = MD3Rounded.createBackArrow(28, 3);
-		backIcon.color = 0xFFFFFFFF;
-		add(backIcon);
-
-		titleText = new FlxText(104, 18, 0, '制作组', 24);
-		titleText.setFormat(Paths.font('zhongwen.ttf'), 24, MD3Theme.onSurface);
-		add(titleText);
-		titleLine = new FlxSprite(106, 52);
-		titleLine.pixels = MD3Rounded.createBitmap(34, 3, 1);
-		titleLine.color = MD3Theme.primary;
-		titleLine.alpha = 0.8;
-		add(titleLine);
-		hintText = new FlxText(104, 62, 0, '', 12);
-		hintText.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant);
-		hintText.alpha = 0.8;
+		var header = MD3Page.compactHeader(this, '制作组');
+		backBtn = header.bg;
+		backIcon = header.icon;
+		titleText = header.title;
+		hintText = new FlxText(36, 62, 0, '', MD3Theme.TYPE_LABEL);
+		hintText.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant);
+		hintText.alpha = 0.9;
 		hintText.text = '共 ' + countEntries() + ' 人 · 上下滑动选人, 再点一次打开主页';
 		add(hintText);
 
@@ -255,14 +243,14 @@ class CreditsState extends MusicBeatState
 		detailRole.wordWrap = true;
 		add(detailRole);
 
-		detailLink = new FlxText(panelX + 26, panelY + 300, panelW - 52, '', 11);
-		detailLink.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.primary, CENTER);
+		detailLink = new FlxText(panelX + 26, panelY + 300, panelW - 52, '', 14);
+		detailLink.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.primary, CENTER);
 		detailLink.wordWrap = true;
 		add(detailLink);
 
-		tipText = new FlxText(panelX + 16, panelY + 462, panelW - 32, '回车 / 再点一次 = 打开链接', 11);
-		tipText.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant, CENTER);
-		tipText.alpha = 0.55;
+		tipText = new FlxText(panelX + 16, panelY + 462, panelW - 32, '回车 / 再点一次 = 打开链接', MD3Theme.TYPE_LABEL);
+		tipText.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, CENTER);
+		tipText.alpha = 0.88;
 		add(tipText);
 		panelTexts.push(tipText);
 
@@ -480,6 +468,13 @@ class CreditsState extends MusicBeatState
 
 		if (!quitting)
 		{
+			#if !mobile
+			if (FlxG.mouse.wheel != 0
+				&& FlxG.mouse.x >= listX && FlxG.mouse.x <= listX + rowW
+				&& FlxG.mouse.y >= listTop && FlxG.mouse.y <= listBottom)
+				changeSelection(FlxG.mouse.wheel > 0 ? -1 : 1);
+			if (FlxG.mouse.justPressed) handleTap(FlxG.mouse.x, FlxG.mouse.y);
+			#end
 			if (order.length > 1)
 			{
 				var shiftMult:Int = 1;
@@ -552,7 +547,9 @@ class CreditsState extends MusicBeatState
 			if (!still) touchId = -1;
 		}
 	}
+	#end
 
+	// Shared mouse/touch hit-test: PC builds must compile this path too.
 	function handleTap(tx:Float, ty:Float):Void
 	{
 		if (tx >= backBtn.x - 8 && tx <= backBtn.x + backBtn.width + 8
@@ -592,7 +589,6 @@ class CreditsState extends MusicBeatState
 		}
 		return -1;
 	}
-	#end
 
 	#if MODS_ALLOWED
 	function pushModCreditsToList(folder:String)

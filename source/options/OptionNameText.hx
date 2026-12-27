@@ -4,6 +4,7 @@ import flixel.FlxG;
 import flixel.math.FlxMath;
 import flixel.math.FlxPoint;
 import flixel.text.FlxText;
+import ui.md3.MD3Theme;
 
 /**
  * 设置菜单的选项名文字。
@@ -24,8 +25,7 @@ class OptionNameText extends FlxText
 		super(x, y, 0, text, size);
 		startPosition.x = x;
 		startPosition.y = y;
-		setFormat(Paths.font("zhongwen.ttf"), size, flixel.util.FlxColor.WHITE, LEFT, flixel.text.FlxTextBorderStyle.OUTLINE, flixel.util.FlxColor.BLACK);
-		borderSize = 2;
+		setFormat(Paths.font("zhongwen.ttf"), size, MD3Theme.onSurface, LEFT);
 	}
 
 	override function update(elapsed:Float)

@@ -550,7 +550,7 @@ class OptionsState extends MusicBeatState
 			'scriptFeaturesKpsCounter', 'bool'));
 		ret.push(new Option('空格动作:', "打歌中按空格键让玩家角色做一次当前动作(电脑键盘适用)。",
 			'scriptFeaturesSpaceAction', 'bool'));
-		ret.push(new Option('游玩对手谱面:', "玩家与对手位置互换, 你来打对手的那一侧谱面(镜像模式)。下一首歌生效。",
+		ret.push(new Option('游玩对手谱面:', "直接操控屏幕左侧原对手的谱面；原玩家谱面自动播放，不镜像箭头方向。下一首歌生效。",
 			'scriptFeaturesOpponentMode', 'bool'));
 		// 推条强度 0.0-5.0 滑条: 0=关闭, 值越大对手命中扣你血越多
 		var pushOpt:Option = new Option('对手推条强度:', "对手命中音符时反向扣你的血。0.0 = 关闭，最大 5.0。立即生效。",

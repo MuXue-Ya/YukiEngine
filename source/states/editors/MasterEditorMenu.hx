@@ -6,6 +6,9 @@ import objects.Character;
 
 import states.MainMenuState;
 import states.FreeplayState;
+import ui.md3.MD3Theme;
+import ui.md3.MD3Page;
+import ui.md3.MD3Rounded;
 
 class MasterEditorMenu extends MusicBeatState
 {
@@ -18,8 +21,11 @@ class MasterEditorMenu extends MusicBeatState
 		'Dialogue Portrait Editor',
 		'Note Splash Debug'
 	];
-	private var grpTexts:FlxTypedGroup<Alphabet>;
+	private var grpTexts:FlxTypedGroup<FlxText>;
+	private var optionCards:Array<FlxSprite> = [];
+	private var headerBack:FlxSprite;
 	private var directories:Array<String> = [null];
+	private var optionLabels:Array<String> = ['谱面编辑器', '角色编辑器', '周目编辑器', '菜单角色', '对话编辑器', '对话头像编辑器', '音符溅射调试'];
 
 	private var curSelected = 0;
 	private var curDirectory = 0;
@@ -27,36 +33,46 @@ class MasterEditorMenu extends MusicBeatState
 
 	override function create()
 	{
-		FlxG.camera.bgColor = FlxColor.BLACK;
+		FlxG.camera.bgColor = MD3Theme.surface;
 		#if DISCORD_ALLOWED
 		// Updating Discord Rich Presence
 		DiscordClient.changePresence("Editors Main Menu", null);
 		#end
 
-		var bg:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
-		bg.scrollFactor.set();
-		bg.color = 0xFF353535;
-		add(bg);
+		MD3Page.backdrop(this, 0.94);
+		MD3Page.ambient(this);
+		var header = MD3Page.compactHeader(this, '编辑器');
+		headerBack = header.bg;
+		MD3Page.card(this, 56, 132, 760, 484, MD3Theme.CORNER_LG, MD3Theme.surfaceContainer, 0.96);
 
-		grpTexts = new FlxTypedGroup<Alphabet>();
-		add(grpTexts);
+		grpTexts = new FlxTypedGroup<FlxText>();
 
 		for (i in 0...options.length)
 		{
-			var leText:Alphabet = new Alphabet(90, 320, options[i], true);
-			leText.isMenuItem = true;
-			leText.targetY = i;
-			grpTexts.add(leText);
-			leText.snapToPosition();
+			var rowY:Float = 156 + i * 62;
+			var rowBg:FlxSprite = new FlxSprite(76, rowY);
+			rowBg.pixels = MD3Rounded.createBitmap(720, 52, MD3Theme.CORNER_MD);
+			rowBg.color = i == curSelected ? MD3Theme.primaryContainer : MD3Theme.surfaceContainerHigh;
+			rowBg.alpha = 0.96;
+			rowBg.scrollFactor.set();
+			optionCards.push(rowBg);
+			add(rowBg);
+			var rowText:FlxText = new FlxText(100, rowY + 9, 660, optionLabels[i], 24);
+			rowText.setFormat(Paths.font('zhongwen.ttf'), 24, i == curSelected ? MD3Theme.onPrimaryContainer : MD3Theme.onSurface);
+			rowText.scrollFactor.set();
+			grpTexts.add(rowText);
 		}
+		add(grpTexts);
 		
 		#if MODS_ALLOWED
-		var textBG:FlxSprite = new FlxSprite(0, FlxG.height - 42).makeGraphic(FlxG.width, 42, 0xFF000000);
-		textBG.alpha = 0.6;
+		var textBG:FlxSprite = new FlxSprite(36, FlxG.height - 54);
+		textBG.pixels = MD3Rounded.createBitmap(FlxG.width - 72, 42, MD3Theme.CORNER_MD);
+		textBG.color = MD3Theme.primaryContainer;
+		textBG.alpha = 0.96;
 		add(textBG);
 
 		directoryTxt = new FlxText(textBG.x, textBG.y + 4, FlxG.width, '', 32);
-		directoryTxt.setFormat(Paths.font("zhongwen.ttf"), 32, FlxColor.WHITE, CENTER);
+		directoryTxt.setFormat(Paths.font("zhongwen.ttf"), 18, MD3Theme.onPrimaryContainer, CENTER);
 		directoryTxt.scrollFactor.set();
 		add(directoryTxt);
 		
@@ -75,7 +91,7 @@ class MasterEditorMenu extends MusicBeatState
 		addVirtualPad('LEFT_FULL', 'A_B');
 		#end
 
-		FlxG.mouse.visible = false;
+		FlxG.mouse.visible = true;
 		super.create();
 	}
 
@@ -104,8 +120,26 @@ class MasterEditorMenu extends MusicBeatState
 		{
 			MusicBeatState.switchState(new MainMenuState());
 		}
+		if (FlxG.mouse.overlaps(headerBack) && FlxG.mouse.justPressed)
+		{
+			MusicBeatState.switchState(new MainMenuState());
+			return;
+		}
 
-		if (controls.ACCEPT)
+		var clickAccept:Bool = false;
+		for (i in 0...optionCards.length)
+		{
+			if (FlxG.mouse.overlaps(optionCards[i]))
+			{
+				if (curSelected != i) changeSelection(i - curSelected);
+				if (FlxG.mouse.justPressed)
+				{
+					curSelected = i;
+					clickAccept = true;
+				}
+			}
+		}
+		if (controls.ACCEPT || clickAccept)
 		{
 			switch(options[curSelected]) {
 				case 'Chart Editor'://felt it would be cool maybe
@@ -127,20 +161,10 @@ class MasterEditorMenu extends MusicBeatState
 			FreeplayState.destroyFreeplayVocals();
 		}
 		
-		var bullShit:Int = 0;
-		for (item in grpTexts.members)
+		for (i in 0...optionCards.length)
 		{
-			item.targetY = bullShit - curSelected;
-			bullShit++;
-
-			item.alpha = 0.6;
-			// item.setGraphicSize(Std.int(item.width * 0.8));
-
-			if (item.targetY == 0)
-			{
-				item.alpha = 1;
-				// item.setGraphicSize(Std.int(item.width));
-			}
+			optionCards[i].color = i == curSelected ? MD3Theme.primaryContainer : MD3Theme.surfaceContainerHigh;
+			grpTexts.members[i].color = i == curSelected ? MD3Theme.onPrimaryContainer : MD3Theme.onSurface;
 		}
 		super.update(elapsed);
 	}
@@ -155,6 +179,11 @@ class MasterEditorMenu extends MusicBeatState
 			curSelected = options.length - 1;
 		if (curSelected >= options.length)
 			curSelected = 0;
+		for (i in 0...optionCards.length)
+		{
+			optionCards[i].color = i == curSelected ? MD3Theme.primaryContainer : MD3Theme.surfaceContainerHigh;
+			grpTexts.members[i].color = i == curSelected ? MD3Theme.onPrimaryContainer : MD3Theme.onSurface;
+		}
 	}
 
 	#if MODS_ALLOWED

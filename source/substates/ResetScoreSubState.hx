@@ -2,22 +2,33 @@ package substates;
 
 import backend.WeekData;
 import backend.Highscore;
-
-import flixel.FlxSubState;
+import flixel.FlxCamera;
+import flixel.FlxG;
+import flixel.FlxBasic;
+import flixel.FlxSprite;
+import flixel.math.FlxPoint;
+import flixel.text.FlxText;
+import flixel.text.FlxText.FlxTextAlign;
 import objects.HealthIcon;
+import ui.md3.MD3Theme;
+import ui.md3.MD3Rounded;
 
+/** MD3 confirmation dialog for clearing song or week scores. */
 class ResetScoreSubState extends MusicBeatSubstate
 {
-	var bg:FlxSprite;
-	var alphabetArray:Array<Alphabet> = [];
 	var icon:HealthIcon;
-	var onYes:Bool = false;
-	var yesText:Alphabet;
-	var noText:Alphabet;
-
 	var song:String;
 	var difficulty:Int;
 	var week:Int;
+	var character:String;
+	var finished:Bool = false;
+	var resetButton:FlxSprite;
+	var cancelButton:FlxSprite;
+	var resetLabel:FlxText;
+	var cancelLabel:FlxText;
+	var selected:Int = 0; // Cancel is the first option and remains the safe default.
+	var uiCamera:FlxCamera;
+	var pointerPoint:FlxPoint = FlxPoint.get();
 
 	// Week -1 = Freeplay
 	public function new(song:String, difficulty:Int, character:String, week:Int = -1)
@@ -25,101 +36,190 @@ class ResetScoreSubState extends MusicBeatSubstate
 		this.song = song;
 		this.difficulty = difficulty;
 		this.week = week;
-
+		this.character = character;
 		super();
-
-		var name:String = song;
-		if(week > -1) {
-			name = WeekData.weeksLoaded.get(WeekData.weeksList[week]).weekName;
-		}
-		name += ' (' + Difficulty.getString(difficulty) + ')?';
-
-		bg = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
-		bg.alpha = 0;
-		bg.scrollFactor.set();
-		add(bg);
-
-		var tooLong:Float = (name.length > 18) ? 0.8 : 1; //Fucking Winter Horrorland
-		var text:Alphabet = new Alphabet(0, 180, "Reset the score of", true);
-		text.screenCenter(X);
-		alphabetArray.push(text);
-		text.alpha = 0;
-		add(text);
-		var text:Alphabet = new Alphabet(0, text.y + 90, name, true);
-		text.scaleX = tooLong;
-		text.screenCenter(X);
-		if(week == -1) text.x += 60 * tooLong;
-		alphabetArray.push(text);
-		text.alpha = 0;
-		add(text);
-		if(week == -1) {
-			icon = new HealthIcon(character);
-			icon.setGraphicSize(Std.int(icon.width * tooLong));
-			icon.updateHitbox();
-			icon.setPosition(text.x - icon.width + (10 * tooLong), text.y - 30);
-			icon.alpha = 0;
-			add(icon);
-		}
-
-		yesText = new Alphabet(0, text.y + 150, 'Yes', true);
-		yesText.screenCenter(X);
-		yesText.x -= 200;
-		add(yesText);
-		noText = new Alphabet(0, text.y + 150, 'No', true);
-		noText.screenCenter(X);
-		noText.x += 200;
-		add(noText);
-
-		#if mobile
-		addVirtualPad('LEFT_RIGHT', 'A_B');
-		addVirtualPadCamera();
-		#end
-			
-		updateOptions();
 	}
 
-	override function update(elapsed:Float)
+	override public function create():Void
 	{
-		bg.alpha += elapsed * 1.5;
-		if(bg.alpha > 0.6) bg.alpha = 0.6;
+		super.create();
+		var w:Float = FlxG.width;
+		var h:Float = FlxG.height;
+		createUiCamera();
+		var scrim:FlxSprite = new FlxSprite().makeGraphic(Std.int(w), Std.int(h), MD3Theme.scrim);
+		scrim.alpha = 0.62;
+		addUi(scrim);
 
-		for (i in 0...alphabetArray.length) {
-			var spr = alphabetArray[i];
-			spr.alpha += elapsed * 2.5;
-		}
-		if(week == -1) icon.alpha += elapsed * 2.5;
+		var panelW:Float = Math.min(640, w - 32);
+		if (panelW < 256) panelW = Math.max(1, w - 16);
+		var panelH:Float = Math.min(344, Math.max(280, h - 32));
+		var panelX:Float = (w - panelW) * 0.5;
+		var panelY:Float = (h - panelH) * 0.5;
+		var panel:FlxSprite = new FlxSprite(panelX, panelY);
+		panel.pixels = MD3Rounded.createBitmap(panelW, panelH, MD3Theme.CORNER_XL);
+		panel.color = MD3Theme.surfaceContainer;
+		addUi(panel);
 
-		if(controls.UI_LEFT_P || controls.UI_RIGHT_P) {
-			FlxG.sound.play(Paths.sound('scrollMenu'), 1);
-			onYes = !onYes;
-			updateOptions();
+		var heading:FlxText = new FlxText(panelX + 28, panelY + 28, panelW - 56, '重置成绩？', MD3Theme.TYPE_TITLE);
+		heading.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_TITLE, MD3Theme.onSurface, FlxTextAlign.CENTER);
+		addUi(heading);
+
+		var targetName:String = song;
+		if (week > -1)
+			targetName = WeekData.weeksLoaded.get(WeekData.weeksList[week]).weekName;
+		var kind:String = week == -1 ? '歌曲' : '周目';
+		var detail:String = kind + '：' + targetName + '\n难度：' + Difficulty.getString(difficulty) + '\n\n此操作会清除该项的成绩记录。';
+		var detailX:Float = panelX + 32;
+		var detailY:Float = panelY + 82;
+		var detailWidth:Float = panelW - 64;
+		var detailAlign:FlxTextAlign = FlxTextAlign.CENTER;
+		if (week == -1 && character != null && character.length > 0)
+		{
+			detailX = panelX + 112;
+			detailY = panelY + 100;
+			detailWidth = panelW - 144;
+			detailAlign = FlxTextAlign.LEFT;
 		}
-		if(controls.BACK) {
-			FlxG.sound.play(Paths.sound('cancelMenu'), 1);
-			close();
-		} else if(controls.ACCEPT) {
-			if(onYes) {
-				if(week == -1) {
-					Highscore.resetSong(song, difficulty);
-				} else {
-					Highscore.resetWeek(WeekData.weeksList[week], difficulty);
-				}
+		var detailText:FlxText = new FlxText(detailX, detailY, detailWidth, detail, MD3Theme.TYPE_BODY);
+		detailText.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_BODY, MD3Theme.onSurfaceVariant, detailAlign);
+		detailText.wordWrap = true;
+		detailText.alignment = detailAlign;
+		addUi(detailText);
+
+		if (week == -1 && character != null && character.length > 0)
+		{
+			icon = new HealthIcon(character);
+			icon.setGraphicSize(Std.int(icon.width * 0.6));
+			icon.updateHitbox();
+			icon.setPosition(panelX + 36, panelY + 130);
+			addUi(icon);
+		}
+
+		var buttonH:Float = 56;
+		var gap:Float = 12;
+		var buttonW:Float = Math.min(224, (panelW - 68 - gap) * 0.5);
+		if (buttonW < 72) buttonW = 72;
+		var buttonY:Float = panelY + panelH - 76;
+		var leftX:Float = (w - buttonW * 2 - gap) * 0.5;
+		cancelButton = makeButton(leftX, buttonY, buttonW, buttonH);
+		cancelLabel = makeLabel(cancelButton, '取消');
+		resetButton = makeButton(leftX + buttonW + gap, buttonY, buttonW, buttonH);
+		resetLabel = makeLabel(resetButton, '重置成绩');
+		refreshSelection();
+	}
+
+	function createUiCamera():Void
+	{
+		uiCamera = new FlxCamera(0, 0, FlxG.width, FlxG.height, 1);
+		uiCamera.bgColor.alpha = 0;
+		FlxG.cameras.add(uiCamera, false);
+		cameras = [uiCamera];
+	}
+
+	function addUi<T:FlxBasic>(object:T):T
+	{
+		object.cameras = [uiCamera];
+		add(object);
+		return object;
+	}
+
+	function makeButton(x:Float, y:Float, width:Float, height:Float):FlxSprite
+	{
+		var button:FlxSprite = new FlxSprite(x, y);
+		button.pixels = MD3Rounded.createBitmap(width, height, height * 0.5);
+		button.color = MD3Theme.secondaryContainer;
+		addUi(button);
+		return button;
+	}
+
+	function makeLabel(button:FlxSprite, value:String):FlxText
+	{
+		var label:FlxText = new FlxText(button.x + 6, button.y, button.width - 12, value, MD3Theme.TYPE_BODY);
+		label.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_BODY, MD3Theme.onSecondaryContainer, FlxTextAlign.CENTER);
+		label.y = button.y + (button.height - label.height) * 0.5;
+		addUi(label);
+		return label;
+	}
+
+	function refreshSelection():Void
+	{
+		if (cancelButton == null || resetButton == null) return;
+		cancelButton.color = selected == 0 ? MD3Theme.primary : MD3Theme.secondaryContainer;
+		cancelLabel.color = selected == 0 ? MD3Theme.onPrimary : MD3Theme.onSecondaryContainer;
+		resetButton.color = selected == 1 ? MD3Theme.error : MD3Theme.errorContainer;
+		resetLabel.color = selected == 1 ? MD3Theme.onError : MD3Theme.error;
+	}
+
+	override public function update(elapsed:Float):Void
+	{
+		if (!finished)
+		{
+			if (controls.UI_LEFT_P || controls.UI_RIGHT_P)
+			{
+				selected = 1 - selected;
+				refreshSelection();
+				FlxG.sound.play(Paths.sound('scrollMenu'));
 			}
-			FlxG.sound.play(Paths.sound('cancelMenu'), 1);
-			close();
+			if (controls.BACK) finish(false);
+			else if (controls.ACCEPT) finish(selected == 1);
+
+			FlxG.mouse.getScreenPosition(uiCamera, pointerPoint);
+			if (!finished && FlxG.mouse.justPressed)
+			{
+				if (pointIn(pointerPoint.x, pointerPoint.y, cancelButton)) finish(false);
+				else if (pointIn(pointerPoint.x, pointerPoint.y, resetButton)) finish(true);
+			}
+			if (!finished)
+			{
+				var point:FlxPoint = FlxPoint.get();
+				for (touch in FlxG.touches.list)
+				{
+					if (!touch.justPressed) continue;
+					touch.getScreenPosition(uiCamera, point);
+					if (pointIn(point.x, point.y, cancelButton)) finish(false);
+					else if (pointIn(point.x, point.y, resetButton)) finish(true);
+					if (finished) break;
+				}
+				point.put();
+			}
 		}
 		super.update(elapsed);
 	}
 
-	function updateOptions() {
-		var scales:Array<Float> = [0.75, 1];
-		var alphas:Array<Float> = [0.6, 1.25];
-		var confirmInt:Int = onYes ? 1 : 0;
+	function pointIn(x:Float, y:Float, button:FlxSprite):Bool
+	{
+		return button != null && x >= button.x && x <= button.x + button.width && y >= button.y && y <= button.y + button.height;
+	}
 
-		yesText.alpha = alphas[confirmInt];
-		yesText.scale.set(scales[confirmInt], scales[confirmInt]);
-		noText.alpha = alphas[1 - confirmInt];
-		noText.scale.set(scales[1 - confirmInt], scales[1 - confirmInt]);
-		if(week == -1) icon.animation.curAnim.curFrame = confirmInt;
+	function finish(reset:Bool):Void
+	{
+		if (finished) return;
+		finished = true;
+		if (reset)
+		{
+			if (week == -1) Highscore.resetSong(song, difficulty);
+			else Highscore.resetWeek(WeekData.weeksList[week], difficulty);
+		}
+		FlxG.sound.play(Paths.sound(reset ? 'confirmMenu' : 'cancelMenu'));
+		close();
+	}
+
+	override function destroy():Void
+	{
+		if (pointerPoint != null)
+		{
+			pointerPoint.put();
+			pointerPoint = null;
+		}
+		if (uiCamera != null)
+		{
+			var ownedCamera:FlxCamera = uiCamera;
+			uiCamera = null;
+			super.destroy();
+			if (FlxG.cameras.list.indexOf(ownedCamera) >= 0) FlxG.cameras.remove(ownedCamera, true);
+			else ownedCamera.destroy();
+			return;
+		}
+		super.destroy();
 	}
 }

@@ -22,8 +22,8 @@ class MD3Page
 	public static inline var MARGIN:Float = 36;
 	/** 页标题 */
 	public static inline var TITLE_X:Float = 36;
-	public static inline var TITLE_Y:Float = 14;
-	public static inline var TITLE_SIZE:Int = 26;
+	public static inline var TITLE_Y:Float = 18;
+	public static inline var TITLE_SIZE:Int = 24;
 	/** 标题下主色强调线 */
 	public static inline var LINE_W:Float = 30;
 	public static inline var LINE_H:Float = 3;
@@ -33,6 +33,54 @@ class MD3Page
 	public static inline var BTN_GAP:Float = 20;
 	/** 底部操作提示 */
 	public static inline var HINT_SIZE:Int = 14;
+
+	/** 统一页头标题(左对齐的高密度标题, 供完整MD3页使用) */
+	public static function headerTitle(parent:FlxState, text:String, ?x:Float, ?y:Float):FlxText
+	{
+		return title(parent, text, x, y);
+	}
+
+	/** 左上标题和右上返回按钮，返回对象供界面处理点击。 */
+	public static function compactHeader(parent:FlxState, text:String):{bg:FlxSprite, icon:FlxSprite, title:FlxText}
+	{
+		var pair = backButton(parent);
+		var titleText:FlxText = headerTitle(parent, text);
+		return {bg: pair.bg, icon: pair.icon, title: titleText};
+	}
+
+	/** 通用卡片底层, 一次性应用统一圆角/材质/主题 token。 */
+	public static function card(parent:FlxState, x:Float, y:Float, w:Float, h:Float,
+		?radius:Float, ?color:Int, ?alpha:Float):FlxSprite
+	{
+		var r:Float = (radius == null) ? MD3Theme.CORNER_MD : radius;
+		var c:FlxSprite = new FlxSprite(x, y);
+		c.pixels = FrostPanel.skin(w, h, r);
+		c.color = (color == null) ? MD3Theme.surfaceContainer : color;
+		c.alpha = (alpha == null) ? FrostPanel.cardAlpha(1) : alpha;
+		parent.add(c);
+		return c;
+	}
+
+	/** 标准行动按钮(主色、圆角、文字 token), 返回 hitbox 与 label。 */
+	public static function actionButton(parent:FlxState, x:Float, y:Float, w:Float, h:Float, text:String,
+		?onPressColor:Int, ?labelSize:Int):{bg:FlxSprite, label:FlxText}
+	{
+		var buttonColor:Int = (onPressColor == null) ? MD3Theme.primary : onPressColor;
+		var labelColor:Int = buttonColor == MD3Theme.secondaryContainer ? MD3Theme.onSecondaryContainer
+			: buttonColor == MD3Theme.errorContainer ? MD3Theme.error
+			: buttonColor == MD3Theme.error ? MD3Theme.onError
+			: buttonColor == MD3Theme.primary ? MD3Theme.onPrimary : MD3Theme.onSurface;
+		var bg:FlxSprite = new FlxSprite(x, y);
+		bg.pixels = MD3Rounded.createBitmap(w, h, Math.min(h / 2, MD3Theme.CORNER_LG));
+		bg.color = buttonColor;
+		parent.add(bg);
+		var size:Int = (labelSize == null) ? MD3Theme.TYPE_BODY : labelSize;
+		var label:FlxText = new FlxText(x + MD3Theme.SPACE_SM, y, w - MD3Theme.SPACE_SM * 2, text, size);
+		label.setFormat(Paths.font('zhongwen.ttf'), size, labelColor, flixel.text.FlxTextAlign.CENTER);
+		label.y = y + (h - label.height) / 2;
+		parent.add(label);
+		return {bg: bg, label: label};
+	}
 
 	/** 页标题 + 主色强调线; 返回新建的标题文字(用于定位角标) */
 	public static function title(parent:FlxState, text:String, ?x:Float, ?y:Float, ?size:Int):FlxText
@@ -45,7 +93,7 @@ class MD3Page
 		t.setFormat(Paths.font('zhongwen.ttf'), ts, MD3Theme.onSurface);
 		parent.add(t);
 
-		var line:FlxSprite = new FlxSprite(tx + 1, ty + ts + 8);
+		var line:FlxSprite = new FlxSprite(tx + 1, ty + ts + 10);
 		line.pixels = MD3Rounded.createBitmap(Std.int(LINE_W), Std.int(LINE_H), 1);
 		line.color = MD3Theme.primary;
 		line.alpha = 0.8;
@@ -76,8 +124,9 @@ class MD3Page
 		circle.color = (bgColor == null) ? MD3Theme.surfaceContainerHigh : bgColor;
 		parent.add(circle);
 
-		var ic:FlxSprite = new FlxSprite(x + (s - icon.width) / 2, y + (s - icon.height) / 2);
-		ic.pixels = icon;
+		var bitmap = icon == null ? new openfl.display.BitmapData(28, 28, true, 0) : icon;
+		var ic:FlxSprite = new FlxSprite(x + (s - bitmap.width) / 2, y + (s - bitmap.height) / 2);
+		ic.pixels = bitmap;
 		ic.color = (iconColor == null) ? MD3Theme.onSurface : iconColor;
 		parent.add(ic);
 
@@ -120,7 +169,7 @@ class MD3Page
 		parent.add(topGlow);
 
 		var botShade:FlxSprite = new FlxSprite(0, FlxG.height * 0.6);
-		botShade.pixels = MD3Rounded.createVerticalGradient(8, Std.int(FlxG.height * 0.4) + 1, 0x000000, 0.0, 0.22);
+		botShade.pixels = MD3Rounded.createVerticalGradient(8, Std.int(FlxG.height * 0.4) + 1, MD3Theme.secondary, 0.0, 0.05);
 		botShade.origin.set(0, 0);
 		botShade.scale.x = FlxG.width / 8.0;
 		botShade.scrollFactor.set();
