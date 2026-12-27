@@ -166,10 +166,10 @@ class Note extends FlxSprite
 
 	public function defaultRGB()
 	{
-		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[noteData];
-		if(PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[noteData];
-
-		if (noteData > -1 && noteData <= arr.length)
+		if (rgbShader == null || ClientPrefs.data == null) return;
+		var arr:Array<FlxColor> = (noteData >= 0 && noteData < ClientPrefs.data.arrowRGB.length) ? ClientPrefs.data.arrowRGB[noteData] : null;
+		if(PlayState.isPixelStage && noteData >= 0 && noteData < ClientPrefs.data.arrowRGBPixel.length) arr = ClientPrefs.data.arrowRGBPixel[noteData];
+		if (arr != null && arr.length >= 3)
 		{
 			rgbShader.r = arr[0];
 			rgbShader.g = arr[1];
@@ -178,8 +178,9 @@ class Note extends FlxSprite
 	}
 
 	private function set_noteType(value:String):String {
-		noteSplashData.texture = PlayState.SONG != null ? PlayState.SONG.splashSkin : 'noteSplashes';
-		defaultRGB();
+		if (noteSplashData != null)
+			noteSplashData.texture = PlayState.SONG != null ? PlayState.SONG.splashSkin : 'noteSplashes';
+		if (rgbShader != null) defaultRGB();
 
 		if(noteData > -1 && noteType != value) {
 			switch(value) {
@@ -312,6 +313,8 @@ class Note extends FlxSprite
 		culled = false;
 		noteDensity = 1;
 		alpha = 1;
+		color = 0xFFFFFFFF;
+		blend = null;
 		// 注意顺序: multSpeed 的 setter 会经 resizeByRatio 改 scale.y, 必须先于 scale 复位
 		multSpeed = 1;
 		scale.set(1, 1);
@@ -488,20 +491,42 @@ class Note extends FlxSprite
 
 	public static function initializeGlobalRGBShader(noteData:Int)
 	{
-		if(globalRgbShaders[noteData] == null)
+		var idx:Int = (noteData >= 0 && noteData < 64) ? noteData : (Std.int(Math.abs(noteData)) % 4);
+		while (globalRgbShaders.length <= idx) globalRgbShaders.push(null);
+		if(globalRgbShaders[idx] == null)
 		{
 			var newRGB:RGBPalette = new RGBPalette();
-			globalRgbShaders[noteData] = newRGB;
-
-			var arr:Array<FlxColor> = (!PlayState.isPixelStage) ? ClientPrefs.data.arrowRGB[noteData] : ClientPrefs.data.arrowRGBPixel[noteData];
-			if (noteData > -1 && noteData <= arr.length)
+			globalRgbShaders[idx] = newRGB;
+			var arr:Array<FlxColor> = (!PlayState.isPixelStage) ? ClientPrefs.data.arrowRGB[idx % ClientPrefs.data.arrowRGB.length] : ClientPrefs.data.arrowRGBPixel[idx % ClientPrefs.data.arrowRGBPixel.length];
+			if (arr != null && arr.length >= 3)
 			{
 				newRGB.r = arr[0];
 				newRGB.g = arr[1];
 				newRGB.b = arr[2];
 			}
 		}
-		return globalRgbShaders[noteData];
+		return globalRgbShaders[idx];
+	}
+
+	// 皮肤路径自动纠错: 谱面常把 arrowSkin 写成 "NOTE_assets"(漏了 noteSkins/ 前缀),
+	// 原逻辑找不到图直接返回 null 导致箭头变黑块。这里自动补 noteSkins/ 前缀, 再不行回退默认皮肤。
+	public static function resolveNoteSkinKey(rawSkin:String, isPixel:Bool = false):String
+	{
+		var fallback:String = isPixel ? defaultNoteSkin : defaultNoteSkin;
+		var key:String = (rawSkin != null) ? StringTools.trim(rawSkin) : '';
+		if (key.length == 0) return fallback;
+		var dir:String = isPixel ? 'pixelUI/' : 'images/';
+		var prefix:String = isPixel ? 'pixelUI/' : '';
+		if (Paths.fileExists('images/' + prefix + key + '.png', IMAGE)) return key;
+		// 无目录前缀时尝试 noteSkins/ 子目录
+		if (key.indexOf('/') < 0)
+		{
+			var sub:String = 'noteSkins/' + key;
+			if (Paths.fileExists('images/' + prefix + sub + '.png', IMAGE)) return sub;
+		}
+		// 回退默认皮肤
+		if (Paths.fileExists('images/' + prefix + fallback + '.png', IMAGE)) return fallback;
+		return fallback;
 	}
 
 	var _lastNoteOffX:Float = 0;
@@ -521,6 +546,7 @@ class Note extends FlxSprite
 			if(skin == null || skin.length < 1)
 				skin = defaultNoteSkin + postfix;
 		}
+		skin = resolveNoteSkinKey(skin, PlayState.isPixelStage);
 
 		var animName:String = null;
 		if(animation.curAnim != null) {

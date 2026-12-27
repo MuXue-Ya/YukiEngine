@@ -17,11 +17,12 @@ class StrumNote extends FlxSprite
 	
 	public var texture(default, set):String = null;
 	private function set_texture(value:String):String {
-		if(texture != value) {
-			texture = value;
+		var resolved:String = (value == null || value.length == 0) ? Note.resolveNoteSkinKey(PlayState.SONG != null ? PlayState.SONG.arrowSkin : '', PlayState.isPixelStage) : Note.resolveNoteSkinKey(value, PlayState.isPixelStage);
+		if(texture != resolved) {
+			texture = resolved;
 			reloadNote();
 		}
-		return value;
+		return resolved;
 	}
 
 	public var useRGBShader:Bool = true;
@@ -35,7 +36,7 @@ class StrumNote extends FlxSprite
 		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[leData];
 		if(PlayState.isPixelStage) arr = ClientPrefs.data.arrowRGBPixel[leData];
 		
-		if(leData <= arr.length)
+		if(arr != null && arr.length >= 3)
 		{
 			@:bypassAccessor
 			{
@@ -56,6 +57,7 @@ class StrumNote extends FlxSprite
 
 		var customSkin:String = skin + Note.getNoteSkinPostfix();
 		if(Paths.fileExists('images/$customSkin.png', IMAGE)) skin = customSkin;
+		skin = Note.resolveNoteSkinKey(skin, PlayState.isPixelStage);
 
 		texture = skin; //Load texture and anims
 		scrollFactor.set();
