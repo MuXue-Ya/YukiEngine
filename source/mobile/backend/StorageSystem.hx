@@ -393,11 +393,8 @@ class StorageSystem
 		{
 			var errorMsg:String = "Error on Save!:\n" + e.message;
 			trace('Error ' + errorMsg);
-			#if mobile
-			PopUp.showAlert("Error saving file", errorMsg, "Close");
-			#else
-			lime.app.Application.current.window.alert(errorMsg, "Error saving file");
-			#end
+			try { backend.ErrorReport.show("Error saving file", errorMsg); }
+			catch(eAlert:Dynamic) {}
 		}
 	}
 	#end

@@ -1296,14 +1296,8 @@ class OptionsState extends MusicBeatState
 
 	function showImportAlert(title:String, message:String):Void
 	{
-		try
-		{
-			lime.app.Application.current.window.alert(message, title);
-		}
-		catch (e:Dynamic)
-		{
-			try { PopUp.showAlert(title, message); } catch(e2:Dynamic) {}
-		}
+		// 引擎内报错界面(保存日志/返回主菜单), 不再用系统弹窗
+		try { backend.ErrorReport.show(title, message); } catch(e:Dynamic) {}
 	}
 
 	function onBgCancel(_:Event):Void
@@ -1316,7 +1310,7 @@ class OptionsState extends MusicBeatState
 	{
 		bgImportBusy = false;
 		_bgFile = null;
-		PopUp.showAlert('导入失败', '读取文件出错。');
+		showImportAlert('导入失败', '读取文件出错。');
 	}
 
 	#if mobile
