@@ -654,7 +654,7 @@ class Note extends FlxSprite
 
 			if (strumTime < Conductor.songPosition + (Conductor.safeZoneOffset * earlyHitMult))
 			{
-				if((isSustainNote && prevNote.wasGoodHit) || strumTime <= Conductor.songPosition)
+				if((isSustainNote && prevNote != null && prevNote.wasGoodHit) || strumTime <= Conductor.songPosition)
 					wasGoodHit = true;
 			}
 		}
@@ -715,6 +715,7 @@ class Note extends FlxSprite
 
 	override function draw():Void
 	{
+		if (!alive || !exists || !visible) return;
 		if (FlxG.renderTile && !pixelPerfectPosition && cameras != null && cameras.length == 1
 			&& !isPixelPerfectRender(cameras[0])
 			&& alpha > 0 && angle == 0 && scale.x == scale.y && scale.x != 0
@@ -724,7 +725,8 @@ class Note extends FlxSprite
 			@:privateAccess
 			{
 				checkEmptyFrame();
-				if (alpha > 0 && _frame != null && _frame.type != FlxFrameType.EMPTY && frames != null
+				if (alpha > 0 && _frame != null && _frame.type != FlxFrameType.EMPTY && _frame.parent != null && _frame.parent.bitmap != null
+					&& frames != null
 					&& _frame.angle == FlxFrameAngle.ANGLE_0 && !_frame.flipX && !_frame.flipY
 					&& (animation.curAnim == null || (!animation.curAnim.flipX && !animation.curAnim.flipY)))
 				{
@@ -765,10 +767,13 @@ class Note extends FlxSprite
 
 	public function clipToStrumNote(myStrum:StrumNote)
 	{
+		if (myStrum == null) return;
 		var center:Float = myStrum.y + offsetY + Note.swagWidth / 2;
+		var prevHit:Bool = (prevNote != null && prevNote.wasGoodHit);
 		if(isSustainNote && (mustPress || !ignoreNote) &&
-			(!mustPress || (wasGoodHit || (prevNote.wasGoodHit && !canBeHit))))
+			(!mustPress || (wasGoodHit || (prevHit && !canBeHit))))
 		{
+			if (scale.y == 0 || scale.x == 0 || !Math.isFinite(scale.y) || !Math.isFinite(scale.x)) return;
 			var swagRect:FlxRect = clipRect;
 			if(swagRect == null) swagRect = new FlxRect(0, 0, frameWidth, frameHeight);
 
@@ -787,6 +792,9 @@ class Note extends FlxSprite
 				swagRect.width = width / scale.x;
 				swagRect.height = (height / scale.y) - swagRect.y;
 			}
+			// 防异常裁剪尺寸导致 GPU 渲染崩溃
+			if (!Math.isFinite(swagRect.x) || !Math.isFinite(swagRect.y) || !Math.isFinite(swagRect.width) || !Math.isFinite(swagRect.height)) return;
+			if (swagRect.width < 0 || swagRect.height < 0) return;
 			clipRect = swagRect;
 		}
 	}
@@ -796,8 +804,12 @@ class Note extends FlxSprite
 	{
 		clipRect = rect;
 
-		if (frames != null)
-			frame = frames.frames[animation.frameIndex];
+		if (frames != null && frames.frames != null)
+		{
+			var fi:Int = animation.frameIndex;
+			if (fi >= 0 && fi < frames.frames.length && frames.frames[fi] != null)
+				frame = frames.frames[fi];
+		}
 
 		return rect;
 	}

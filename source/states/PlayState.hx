@@ -2071,11 +2071,25 @@ class PlayState extends MusicBeatState
 		if(floorSus > 0) {
 			var totalPieces:Int = floorSus + 1;
 			if (totalPieces > SUSTAIN_MAX_PIECES) totalPieces = SUSTAIN_MAX_PIECES;	// 极端长按保护: 超过部分截断
-			pendingHoldNote = swagNote;
-			pendingHoldTime = daStrumTime;
-			pendingHoldData = daNoteData;
-			pendingHoldTotal = totalPieces - 1;
-			pendingHoldNext = 0;
+			// 常规长度长条(<=128 段)一次性同步建完整根链, 避免分帧时头先上场、段还没生成而漏接;
+			// 只有超长变态长条(>128 段)才走分帧续建防单帧卡顿。
+			if (totalPieces <= 128)
+			{
+				pendingHoldNote = swagNote;
+				pendingHoldTime = daStrumTime;
+				pendingHoldData = daNoteData;
+				for (i in 0...totalPieces)
+					makeChartSustain(i);
+				pendingHoldNote = null;
+			}
+			else
+			{
+				pendingHoldNote = swagNote;
+				pendingHoldTime = daStrumTime;
+				pendingHoldData = daNoteData;
+				pendingHoldTotal = totalPieces - 1;
+				pendingHoldNext = 0;
+			}
 		}
 
 		if (swagNote.mustPress)
@@ -2116,7 +2130,8 @@ class PlayState extends MusicBeatState
 		{
 			if(oldNote.isSustainNote)
 			{
-				oldNote.scale.y *= Note.SUSTAIN_SIZE / oldNote.frameHeight;
+				var fh:Float = (oldNote.frameHeight > 0) ? oldNote.frameHeight : Note.SUSTAIN_SIZE;
+				oldNote.scale.y *= Note.SUSTAIN_SIZE / fh;
 				oldNote.scale.y /= playbackRate;
 				oldNote.updateHitbox();
 			}
@@ -4070,7 +4085,8 @@ class PlayState extends MusicBeatState
 				var noteMembers:Array<Note> = notes.members;
 				for (j in 0...noteMembers.length) {
 					var n:Note = noteMembers[j];
-					if (n == null) continue;
+					if (n == null || !n.alive) continue;
+					if (n.noteData < 0 || n.noteData >= holdStates.length) continue;
 					var canHit:Bool = (!strumsBlocked[n.noteData] && n.canBeHit
 						&& n.mustPress && !n.tooLate && !n.wasGoodHit && !n.blockHit);
 
@@ -4825,6 +4841,27 @@ class PlayState extends MusicBeatState
 	}
 
 	public function invalidateNote(note:Note):Void {
+		if (note == null) return;
+		// 长条头与长条段不进对象池: 它们的 prevNote / parent / tail 仍被链上后续节点引用,
+		// 若复用会被 resetForReuse() 把 wasGoodHit 重置为 false、tail 清空, 导致后续长条段接不住与空引用闪退。
+		// 与原版一致直接销毁移除(wasGoodHit 等状态保留不变), 普通 tap 继续走对象池。
+		if (note.isSustainNote || note.sustainLength > 0 || note.tail.length > 0)
+		{
+			note.kill();
+			notes.removeFast(note);
+			@:privateAccess
+			{
+				note.inPool = true;
+				note.memberIndex = -1;
+				note.activeIdx = -1;
+				note.culled = false;
+			}
+			// 注意: 不清 tail / prevNote / parent / wasGoodHit, 保留给链上后续节点引用
+			note.active = false;
+			note.visible = false;
+			note.destroy();
+			return;
+		}
 		note.kill();
 		notes.removeFast(note);
 		note.recycle();	// C1: 回收进对象池(替代 destroy, 免每音符堆分配)
