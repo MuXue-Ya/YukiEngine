@@ -454,6 +454,29 @@ class FreeplayState extends MusicBeatState
 		return touch.x >= btn.x - 8 && touch.x <= btn.x + btn.width + 8
 			&& touch.y >= btn.y - 8 && touch.y <= btn.y + btn.height + 8;
 	}
+
+	#end
+
+	/** Freeplay MusicPlayer 倍速按钮命中: 触屏和桌面指针共用。 */
+	public function isRateButtonPressed(button:FlxSprite):Bool
+	{
+		if (button == null || player == null || !player.playingMusic || !button.visible) return false;
+		#if mobile
+		for (touch in FlxG.touches.list)
+			if (touch.justPressed && hitBtn(touch, button)) return true;
+		#else
+		if (FlxG.mouse.justPressed && FlxG.mouse.x >= button.x - 8 && FlxG.mouse.x <= button.x + button.width + 8
+			&& FlxG.mouse.y >= button.y - 8 && FlxG.mouse.y <= button.y + button.height + 8) return true;
+		#end
+		return false;
+	}
+
+	#if mobile
+	function previewRateButtonTouched():Bool
+	{
+		return player != null && player.playingMusic
+			&& (isRateButtonPressed(player.slowerButton) || isRateButtonPressed(player.fasterButton));
+	}
 	#end
 
 	// ===== 原版逻辑: 触发函数化(供键盘与触控共用) =====
@@ -943,7 +966,8 @@ class FreeplayState extends MusicBeatState
 		}
 		handlePanelTouch();
 		// 屏幕触控选歌: 点卡片=选中, 再点已选中=开始
-		TouchMenuUtil.update(cards, curSelected, function(i:Int) changeSelection(i, false), function(i:Int) changeSelection(i - curSelected, false), startSong);
+		if (!previewRateButtonTouched())
+			TouchMenuUtil.update(cards, curSelected, function(i:Int) changeSelection(i, false), function(i:Int) changeSelection(i - curSelected, false), startSong);
 		#else
 		handleMouseMenu();
 		#end

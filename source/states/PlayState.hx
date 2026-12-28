@@ -344,6 +344,11 @@ class PlayState extends MusicBeatState
 	// Less laggy controls
 	private var keysArray:Array<String>;
 	public var songName:String;
+	// Opponent-play fallback when a song has no original opponent-side chart notes.
+	var opponentModeHasOpponentNotes:Bool = true;
+
+	inline function controlledCharacter():Character
+		return ClientPrefs.data.scriptFeaturesOpponentMode ? dad : boyfriend;
 
 	// ===== 异步判定: 单一音频时钟基准 =====
 	// 不再维护"两帧点插值": 每帧 songPosition 推进/软对齐之后记一个 (引擎时刻) 基准点,
@@ -1370,6 +1375,9 @@ class PlayState extends MusicBeatState
 
 			generateStaticArrows(0);
 			generateStaticArrows(1);
+			#if mobile
+			if (hitbox != null) hitbox.alignToStrums(playerStrums.members);
+			#end
 			for (i in 0...playerStrums.length) {
 				setOnScripts('defaultPlayerStrumX' + i, playerStrums.members[i].x);
 				setOnScripts('defaultPlayerStrumY' + i, playerStrums.members[i].y);
@@ -1889,7 +1897,13 @@ class PlayState extends MusicBeatState
 
 		// NEW SHIT
 		noteData = songData.notes;
-
+		opponentModeHasOpponentNotes = false;
+		for (section in noteData)
+			if (backend.OpponentModeLogic.hasOriginalOpponentNotes(section.mustHitSection, section.sectionNotes))
+			{
+				opponentModeHasOpponentNotes = true;
+				break;
+			}
 		var file:String = Paths.json(songName + '/events');
 		#if MODS_ALLOWED
 		if (FileSystem.exists(Paths.modsJson(songName + '/events')) || FileSystem.exists(file))
@@ -1916,8 +1930,8 @@ class PlayState extends MusicBeatState
 				if (songNotes[1] > 3) gottaHitNote = !section.mustHitSection;
 
 				// 脚本功能: 游玩对手谱面 —— 互换谱面归属, 保留原方向/原位置, 让玩家直接操控左侧对手轨道
-				if (ClientPrefs.data.scriptFeaturesOpponentMode)
-					gottaHitNote = !gottaHitNote;
+				gottaHitNote = backend.OpponentModeLogic.mapMustPress(gottaHitNote,
+					ClientPrefs.data.scriptFeaturesOpponentMode, opponentModeHasOpponentNotes);
 
 				chartTimes.push(daStrumTime);
 				chartDataI.push(daNoteData);
@@ -2104,10 +2118,12 @@ class PlayState extends MusicBeatState
 			}
 		}
 
-		// mustPress 表示当前由玩家命中; 对手谱面模式下, 这批音符来自原对手(左侧)轨道。
-		// 绘制位置按谱面原始归属确定, 避免只翻方向后仍被摆到右边玩家轨道。
-		var noteOnOriginalPlayerSide:Bool = ClientPrefs.data.scriptFeaturesOpponentMode ? !swagNote.mustPress : swagNote.mustPress;
-		if (noteOnOriginalPlayerSide)
+		// mustPress 负责最终命中侧; 保留 normal 左右轨道与 middle-scroll 的布局。
+		if (ClientPrefs.data.scriptFeaturesOpponentMode && ClientPrefs.data.middleScroll)
+			swagNote.x += STRUM_X - STRUM_X_MIDDLESCROLL;
+		var noteOnRightSide:Bool = backend.OpponentModeLogic.noteOnRightSide(swagNote.mustPress,
+			ClientPrefs.data.scriptFeaturesOpponentMode, opponentModeHasOpponentNotes);
+		if (noteOnRightSide)
 		{
 			swagNote.x += FlxG.width / 2; // general offset
 		}
@@ -2160,8 +2176,11 @@ class PlayState extends MusicBeatState
 			oldNote.updateHitbox();
 		}
 
-		var noteOnOriginalPlayerSide:Bool = ClientPrefs.data.scriptFeaturesOpponentMode ? !sustainNote.mustPress : sustainNote.mustPress;
-		if (noteOnOriginalPlayerSide) sustainNote.x += FlxG.width / 2; // general offset
+		if (ClientPrefs.data.scriptFeaturesOpponentMode && ClientPrefs.data.middleScroll)
+			sustainNote.x += STRUM_X - STRUM_X_MIDDLESCROLL;
+		var noteOnRightSide:Bool = backend.OpponentModeLogic.noteOnRightSide(sustainNote.mustPress,
+			ClientPrefs.data.scriptFeaturesOpponentMode, opponentModeHasOpponentNotes);
+		if (noteOnRightSide) sustainNote.x += FlxG.width / 2;
 		else if(ClientPrefs.data.middleScroll && !ClientPrefs.data.scriptFeaturesOpponentMode)
 		{
 			sustainNote.x += 310;
@@ -3901,7 +3920,8 @@ class PlayState extends MusicBeatState
 	{
 		var pressWall:Int = touchPressWall;	// 先消费本轨按下时刻, 函数早退也不留脏值
 		touchPressWall = 0;
-		if(cpuControlled || paused || inCutscene || key < 0 || key >= playerStrums.length || !generatedMusic || endingSong || boyfriend.stunned) return;
+		var controlledChar:Character = controlledCharacter();
+		if(cpuControlled || paused || inCutscene || key < 0 || key >= playerStrums.length || !generatedMusic || endingSong || controlledChar.stunned) return;
 
 		var ret:Dynamic = callOnScripts('onKeyPressPre', [key]);
 		if(ret == LuaUtils.Function_Stop) return;
@@ -4111,7 +4131,7 @@ class PlayState extends MusicBeatState
 					keyPressed(i);
 				}
 
-		if (startedCountdown && !inCutscene && !boyfriend.stunned && generatedMusic)
+		if (startedCountdown && !inCutscene && !controlledCharacter().stunned && generatedMusic)
 		{
 			if (notes.length > 0) {
 				// 索引遍历替代迭代器(免每次迭代器对象分配), 空元素行为与原版一致
@@ -4136,9 +4156,10 @@ class PlayState extends MusicBeatState
 			}
 
 			// 脚本功能: 空格动作 —— 按空格让玩家角色做一次当前动作
+			var controlledChar:Character = controlledCharacter();
 			if (ClientPrefs.data.scriptFeaturesSpaceAction && FlxG.keys.justPressed.SPACE
-				&& boyfriend != null && boyfriend.exists && !cpuControlled)
-				boyfriend.playAnim(boyfriend.getAnimationName(), true);
+				&& controlledChar != null && controlledChar.exists && !cpuControlled)
+				controlledChar.playAnim(controlledChar.getAnimationName(), true);
 
 			if (!anyHeld || endingSong)
 				playerDance();
@@ -4345,14 +4366,17 @@ class PlayState extends MusicBeatState
 		combo = 0;
 		var density:Int = (note != null && note.noteDensity > 0) ? note.noteDensity : 1;
 
-		health -= subtract * healthLoss * density;
+		var missDelta:Float = -subtract * healthLoss * density;
+		health += backend.OpponentModeLogic.healthDelta(missDelta, ClientPrefs.data.scriptFeaturesOpponentMode);
 		if(!practiceMode) songScore -= 10 * density;
 		if(!endingSong) songMisses += density;
 		totalPlayed += density;
 		RecalculateRating(true);
 
-		// play character anims
-		var char:Character = boyfriend;
+		// The note owner determines which character reacts to a miss.
+		var missBoyfriendSide:Bool = note == null ? !ClientPrefs.data.scriptFeaturesOpponentMode
+			: backend.OpponentModeLogic.noteVocalIsBoyfriend(note.mustPress, ClientPrefs.data.scriptFeaturesOpponentMode);
+		var char:Character = missBoyfriendSide ? boyfriend : dad;
 		if((note != null && note.gfNote) || (SONG.notes[curSection] != null && SONG.notes[curSection].gfSection)) char = gf;
 
 		if(char != null && (note == null || !note.noMissAnimation) && char.hasMissAnimations)
@@ -4369,14 +4393,16 @@ class PlayState extends MusicBeatState
 				gf.specialAnim = true;
 			}
 		}
-		vocals.volume = 0;
+		if (missBoyfriendSide) vocals.volume = 0 else opponentVocals.volume = 0;
 	}
 
 	function opponentNoteHit(note:Note):Void
 	{
+		var noteBoyfriendSide:Bool = backend.OpponentModeLogic.noteVocalIsBoyfriend(note.mustPress, ClientPrefs.data.scriptFeaturesOpponentMode);
+		var noteActor:Character = note.gfNote ? gf : (noteBoyfriendSide ? boyfriend : dad);
 		// 脚本功能: 角色残影(对手/GF侧)
 		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
-			backend.GhostTrail.onOpponentSing(note.gfNote ? gf : dad, Std.int(Math.abs(note.noteData)));
+			backend.GhostTrail.onOpponentSing(noteActor, Std.int(Math.abs(note.noteData)));
 		if (!hasNoScripts())
 		{
 			var result:Dynamic = callOnLuas('opponentNoteHitPre', [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
@@ -4386,10 +4412,10 @@ class PlayState extends MusicBeatState
 		if (songName != 'tutorial')
 			camZooming = true;
 
-		if(note.noteType == 'Hey!' && dad.animOffsets.exists('hey')) {
-			dad.playAnim('hey', true);
-			dad.specialAnim = true;
-			dad.heyTimer = 0.6;
+		if(noteActor != null && note.noteType == 'Hey!' && noteActor.animOffsets.exists('hey')) {
+			noteActor.playAnim('hey', true);
+			noteActor.specialAnim = true;
+			noteActor.heyTimer = 0.6;
 		} else if(!note.noAnimation) {
 			var altAnim:String = note.animSuffix;
 
@@ -4397,7 +4423,7 @@ class PlayState extends MusicBeatState
 				if (SONG.notes[curSection].altAnim && !SONG.notes[curSection].gfSection)
 					altAnim = '-alt';
 
-			var char:Character = dad;
+			var char:Character = noteActor;
 			var animToPlay:String = singAnimations[Std.int(Math.abs(Math.min(singAnimations.length-1, note.noteData)))] + altAnim;
 			if(note.gfNote) char = gf;
 
@@ -4424,7 +4450,9 @@ class PlayState extends MusicBeatState
 			}
 		}
 
-		if(opponentVocals.length <= 0) vocals.volume = 1;
+		if (noteBoyfriendSide) vocals.volume = 1;
+		else if (opponentVocals.length > 0) opponentVocals.volume = 1;
+		else vocals.volume = 1;
 		// 对手推条(玩法调整可开): 对手命中时反向扣血, 血量低于 0.1 就停手, 不会把玩家直接推死
 		// 对手推条: 强度 0.0-5.0(脚本功能区); 0=关闭。伤害随强度线性放大(基础 0.023/次)
 		if (health > 0.1)
@@ -4453,9 +4481,10 @@ class PlayState extends MusicBeatState
 	public function goodNoteHit(note:Note):Void
 	{
 		if(note.wasGoodHit) return;
-		// 脚本功能: 角色残影(玩家侧)
+		// Controlled notes animate the selected performer; normal play still uses boyfriend.
+		var controlledChar:Character = controlledCharacter();
 		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
-			backend.GhostTrail.onPlayerSing(boyfriend, Std.int(Math.abs(note.noteData)));
+			backend.GhostTrail.onPlayerSing(controlledChar, Std.int(Math.abs(note.noteData)));
 		if(cpuControlled && note.ignoreNote) return;
 
 		// 图标挤压: 接住箭头解除 miss 静止(lua goodNoteHit)
@@ -4482,9 +4511,9 @@ class PlayState extends MusicBeatState
 			if(!note.noMissAnimation) {
 				switch(note.noteType) {
 					case 'Hurt Note': //Hurt note
-						if(boyfriend.animOffsets.exists('hurt')) {
-							boyfriend.playAnim('hurt', true);
-							boyfriend.specialAnim = true;
+					if(controlledChar != null && controlledChar.animOffsets.exists('hurt')) {
+						controlledChar.playAnim('hurt', true);
+						controlledChar.specialAnim = true;
 						}
 				}
 			}
@@ -4498,7 +4527,7 @@ class PlayState extends MusicBeatState
 		if(!note.noAnimation) {
 			var animToPlay:String = singAnimations[Std.int(Math.abs(Math.min(singAnimations.length-1, note.noteData)))];
 
-			var char:Character = boyfriend;
+			var char:Character = note.gfNote ? gf : controlledChar;
 			var animCheck:String = 'hey';
 			if(note.gfNote)
 			{
@@ -4552,7 +4581,9 @@ class PlayState extends MusicBeatState
 				strumPlayAnim(false, lane, Conductor.stepCrochet * 1.25 / 1000 / playbackRate);
 			}
 		}
-		vocals.volume = 1;
+		if (backend.OpponentModeLogic.noteVocalIsBoyfriend(note.mustPress, ClientPrefs.data.scriptFeaturesOpponentMode)) vocals.volume = 1;
+		else if (opponentVocals.length > 0) opponentVocals.volume = 1;
+		else vocals.volume = 1;
 
 		if (!note.isSustainNote)
 		{
@@ -4561,7 +4592,9 @@ class PlayState extends MusicBeatState
 		}
 		var gainHealth:Bool = true; // prevent health gain, *if* sustains are treated as a singular note
 		if (guitarHeroSustains && note.isSustainNote) gainHealth = false;
-		if (gainHealth) health += note.hitHealth * healthGain * density;
+		if (gainHealth)
+			health += backend.OpponentModeLogic.healthDelta(note.hitHealth * healthGain * density,
+				ClientPrefs.data.scriptFeaturesOpponentMode);
 
 		if (!hasNoScripts())
 		{
@@ -5081,9 +5114,10 @@ class PlayState extends MusicBeatState
 
 	public function playerDance():Void
 	{
-		var anim:String = boyfriend.getAnimationName();
-		if(boyfriend.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * boyfriend.singDuration && anim.startsWith('sing') && !anim.endsWith('miss'))
-			boyfriend.dance();
+		var char:Character = controlledCharacter();
+		var anim:String = char.getAnimationName();
+		if(char.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration && anim.startsWith('sing') && !anim.endsWith('miss'))
+			char.dance();
 	}
 
 	override function sectionHit()

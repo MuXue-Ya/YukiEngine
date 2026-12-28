@@ -6,6 +6,7 @@ import flixel.util.FlxStringUtil;
 
 import states.FreeplayState;
 import ui.md3.FrostPanel;
+import ui.md3.MD3Rounded;
 import ui.md3.MD3Theme;
 
 /**
@@ -20,6 +21,8 @@ class MusicPlayer extends FlxGroup
 
 	public var playing(get, never):Bool;
 	public var paused(get, never):Bool;
+	public var slowerButton(get, never):FlxSprite;
+	public var fasterButton(get, never):FlxSprite;
 
 	public var playingMusic:Bool = false;
 	public var curTime:Float;
@@ -31,6 +34,10 @@ class MusicPlayer extends FlxGroup
 	var progressBar:FlxBar;
 	var playbackTxt:FlxText;
 	var hintTxt:FlxText;
+	var slowerBtn:FlxSprite;
+	var fasterBtn:FlxSprite;
+	var slowerText:FlxText;
+	var fasterText:FlxText;
 
 	var wasPlaying:Bool;
 
@@ -79,8 +86,24 @@ class MusicPlayer extends FlxGroup
 		timeTxt.setFormat(Paths.font('zhongwen.ttf'), 16, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.CENTER);
 		add(timeTxt);
 
-		hintTxt = new FlxText(cardX + 28, cardY + 240, CARD_W - 56, '← → 快进/后退　·　↑ ↓ 倍速　·　R 复位　·　再点试听退出', 14);
-		hintTxt.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.CENTER);
+		slowerBtn = new FlxSprite(cardX + 174, cardY + 218);
+		slowerBtn.pixels = MD3Rounded.createBitmap(82, 34, 12);
+		slowerBtn.color = MD3Theme.secondaryContainer;
+		add(slowerBtn);
+		slowerText = new FlxText(slowerBtn.x, slowerBtn.y + 7, slowerBtn.width, '− 0.05x', 12);
+		slowerText.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSecondaryContainer, flixel.text.FlxTextAlign.CENTER);
+		add(slowerText);
+
+		fasterBtn = new FlxSprite(cardX + CARD_W - 174 - 82, cardY + 218);
+		fasterBtn.pixels = MD3Rounded.createBitmap(82, 34, 12);
+		fasterBtn.color = MD3Theme.secondaryContainer;
+		add(fasterBtn);
+		fasterText = new FlxText(fasterBtn.x, fasterBtn.y + 7, fasterBtn.width, '+ 0.05x', 12);
+		fasterText.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSecondaryContainer, flixel.text.FlxTextAlign.CENTER);
+		add(fasterText);
+
+		hintTxt = new FlxText(cardX + 28, cardY + 263, CARD_W - 56, '← → 快进/后退　·　↑ ↓ 倍速　·　R 复位　·　再点试听退出', 12);
+		hintTxt.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.CENTER);
 		hintTxt.alpha = 0.8;
 		add(hintTxt);
 
@@ -96,6 +119,10 @@ class MusicPlayer extends FlxGroup
 		progressBar.visible = v;
 		playbackTxt.visible = v;
 		hintTxt.visible = v;
+		slowerBtn.visible = v;
+		fasterBtn.visible = v;
+		slowerText.visible = v;
+		fasterText.visible = v;
 	}
 
 	override function update(elapsed:Float)
@@ -114,6 +141,8 @@ class MusicPlayer extends FlxGroup
 			songTxt.text = songName;
 
 		positionSong();
+		if (instance.isRateButtonPressed(fasterBtn)) changePlaybackRate(1);
+		if (instance.isRateButtonPressed(slowerBtn)) changePlaybackRate(-1);
 
 		if (instance.controls.UI_LEFT_P)
 		{
@@ -187,15 +216,11 @@ class MusicPlayer extends FlxGroup
 		}
 		if (instance.controls.UI_UP_P)
 		{
-			holdPitchTime = 0;
-			playbackRate += 0.05;
-			setPlaybackRate();
+			changePlaybackRate(1);
 		}
 		else if (instance.controls.UI_DOWN_P)
 		{
-			holdPitchTime = 0;
-			playbackRate -= 0.05;
-			setPlaybackRate();
+			changePlaybackRate(-1);
 		}
 		if (instance.controls.UI_DOWN || instance.controls.UI_UP)
 		{
@@ -261,6 +286,7 @@ class MusicPlayer extends FlxGroup
 		holdPitchTime = 0;
 		instance.holdTime = 0;
 		playbackRate = 1;
+		setPlaybackRate();
 		updatePlaybackTxt();
 
 		if (playingMusic)
@@ -291,11 +317,9 @@ class MusicPlayer extends FlxGroup
 			text = playbackRate + '.00';
 		else
 		{
-			var playbackRate = Std.string(playbackRate);
-			if (playbackRate.split('.')[1].length < 2) // Playback rates for like 1.1, 1.2 etc
-				playbackRate += '0';
-
-			text = playbackRate;
+			text = Std.string(FlxMath.roundDecimal(playbackRate, 2));
+			if (text.indexOf('.') < 0) text += '.00';
+			else if (text.length - text.indexOf('.') < 3) text += '0';
 		}
 		playbackTxt.text = '倍速 ' + text + 'x';
 	}
@@ -319,10 +343,21 @@ class MusicPlayer extends FlxGroup
 			FreeplayState.vocals.pitch = playbackRate;
 	}
 
+	function changePlaybackRate(direction:Int):Void
+	{
+		holdPitchTime = 0;
+		playbackRate += 0.05 * direction;
+		setPlaybackRate();
+		updatePlaybackTxt();
+	}
+
 	function get_playing():Bool
 	{
 		return FlxG.sound.music.playing;
 	}
+
+	function get_slowerButton():FlxSprite return slowerBtn;
+	function get_fasterButton():FlxSprite return fasterBtn;
 
 	function get_paused():Bool
 	{
