@@ -166,6 +166,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if ! gh release view v1.0.4 >/dev/null 2>&1; then
+            gh release create v1.0.4 --target master \
+              --title "YukiEngine 1.0.4" \
+              --notes "YukiEngine 1.0.4 Android APK 与 PC Windows x64 便携包。签名指纹按仓库 key.keystore 校验。" \
+              || gh release view v1.0.4
+          fi
+          gh release upload v1.0.4 export/release/android/bin/app/build/outputs/apk/release/YukiEngine-release.apk#YukiEngine-v1.0.4.apk --clobber
+          gh release upload v1.0.4 LICENSE NOTICE --clobber
           # 直链下载通道: release 资产是原始 APK 文件, 不经 artifact 的 zip 打包
           gh release view ci-latest >/dev/null 2>&1 || gh release create ci-latest             --title "CI 最新构建"             --notes "master 每次构建自动覆盖；下载 YukiEngine-release.apk 直接安装。"             --prerelease || true
           gh release upload ci-latest export/release/android/bin/app/build/outputs/apk/release/*.apk --clobber
