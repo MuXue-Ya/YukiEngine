@@ -15,6 +15,7 @@ import mobile.backend.MobileUtil;
 import mobile.backend.flixel.TouchButton;
 import mobile.backend.flixel.input.TouchInputManager;
 import mobile.backend.flixel.input.TouchInputID;
+import objects.StrumNote;
 
 /**
  * Hitbox... HIT (Now with smooth gradients!)
@@ -33,7 +34,9 @@ class MobileHitbox extends TouchInputManager
 	public var buttonAction:TouchButton;
 	public var buttonActionTwo:TouchButton;
 
-	private final alphaTarget:Float = 0.5; 
+	private final alphaTarget:Float = 0.38;
+	private var laneTouchTop:Int = 0;
+	private var laneTouchHeight:Int = 0;
 	
 	private var _cachedGraphics:Map<String, flixel.graphics.FlxGraphic> = new Map();
 
@@ -80,6 +83,8 @@ class MobileHitbox extends TouchInputManager
 		var hasExtraButtons:Bool = extraButtons > 0;
 		var hitboxY:Int = hasExtraButtons ? Std.int(FlxG.height * 0.25) : 0;
 		var hitboxHeight:Int = hasExtraButtons ? Std.int(FlxG.height * 0.75) : FlxG.height;
+		laneTouchTop = hitboxY;
+		laneTouchHeight = hitboxHeight;
 		var extraHeight:Int = hasExtraButtons ? Std.int(FlxG.height * 0.25) : 0;
 
 		var buttonWidth:Int = Std.int(FlxG.width / 4);
@@ -125,6 +130,41 @@ class MobileHitbox extends TouchInputManager
 		refreshMappedButtons();
 	}
 
+	/** Keep touch lanes centered on visible receptors, leaving the unrelated screen area inactive. */
+	public function alignToStrums(strums:Array<StrumNote>):Void
+	{
+		if (strums == null || strums.length < 4 || buttons.length < 4 || laneTouchHeight <= 0) return;
+
+		var laneCenters:Array<{lane:Int, x:Float}> = [];
+		for (lane in 0...4)
+		{
+			var strum:StrumNote = strums[lane];
+			if (strum == null) return;
+			laneCenters.push({lane: lane, x: strum.x + strum.width * 0.5});
+		}
+		laneCenters.sort(function(a, b) return a.x < b.x ? -1 : (a.x > b.x ? 1 : 0));
+
+		for (i in 0...laneCenters.length)
+		{
+			var center:Float = laneCenters[i].x;
+			var leftGap:Float = i == 0 ? laneCenters[1].x - center : center - laneCenters[i - 1].x;
+			var rightGap:Float = i == laneCenters.length - 1 ? center - laneCenters[i - 1].x : laneCenters[i + 1].x - center;
+			var nearestGap:Float = Math.max(1, Math.min(leftGap, rightGap));
+			var receptorWidth:Float = strums[laneCenters[i].lane].width;
+			var zoneWidth:Float = Math.min(nearestGap * 0.94, Math.max(receptorWidth * 1.25, nearestGap * 0.74));
+			var left:Float = center - zoneWidth * 0.5;
+			var right:Float = center + zoneWidth * 0.5;
+			left = Math.max(0, Math.min(FlxG.width, left));
+			right = Math.max(left + 1, Math.min(FlxG.width, right));
+
+			var btn:TouchButton = buttons[laneCenters[i].lane];
+			btn.x = left;
+			btn.y = laneTouchTop;
+			btn.setGraphicSize(Std.int(Math.ceil(right - left)), laneTouchHeight);
+			btn.updateHitbox();
+		}
+	}
+
 	private function createHint(X:Float, Y:Float, Width:Int, Height:Int, Color:FlxColor, IDs:Array<TouchInputID>):TouchButton
 	{
 		var hint:TouchButton = new TouchButton(X, Y, IDs);
@@ -139,7 +179,7 @@ class MobileHitbox extends TouchInputManager
 			matrix.createGradientBox(Width, Height, Math.PI / 2, 0, 0);
 
 			var colors:Array<Int> = [Color, Color];
-			var alphas:Array<Float> = [0.0, 0.8]; 
+			var alphas:Array<Float> = [0.0, 0.55];
 			var ratios:Array<Int> = [0, 255];
 
 			shape.graphics.beginGradientFill(GradientType.LINEAR, colors, alphas, ratios, matrix);
