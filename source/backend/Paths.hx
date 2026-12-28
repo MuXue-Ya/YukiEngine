@@ -38,6 +38,9 @@ class Paths
 
 	public static var pathCache:Map<String, String> = new Map();
 	public static var fileExistsCache:Map<String, Bool> = new Map();
+	static var missingImageCache:Map<String, Map<String, Bool>> = new Map();
+	static var missingImageCount:Int = 0;
+	static inline var MISSING_IMAGE_CACHE_MAX:Int = 1024;
 
 	public static function excludeAsset(key:String) {
 		if (!dumpExclusions.contains(key))
@@ -47,6 +50,7 @@ class Paths
 	public static var dumpExclusions:Array<String> = ['assets/shared/music/freakyMenu.$SOUND_EXT'];
 	
 	public static function clearUnusedMemory() {
+		clearMissingImageCache();
 		// clear non local assets in the tracked assets list
 		for (key in currentTrackedAssets.keys()) {
 			// if it is not currently contained within the used local assets
@@ -215,6 +219,7 @@ class Paths
 	// 而清理侧 contains() 是线性扫 → O(资产数×条目数) 的字符串比较雪崩
 	public static var localTrackedAssets:Map<String, Bool> = new Map<String, Bool>();
 	public static function clearStoredMemory() {
+		clearMissingImageCache();
 		// 先重置跟踪表: 否则上一状态的 Inst/Voices 等声音因 key 在表内而永远清不掉
 		localTrackedAssets.clear();
 
@@ -252,6 +257,22 @@ class Paths
 	static public function setCurrentLevel(name:String)
 	{
 		currentLevel = name.toLowerCase();
+		clearMissingImageCache();
+	}
+
+	static function clearMissingImageCache():Void
+	{
+		missingImageCache.clear();
+		missingImageCount = 0;
+	}
+
+	static function missingImageContext(library:String):String
+	{
+		var context:String = currentLevel == null ? '' : currentLevel;
+		#if MODS_ALLOWED
+		context += '|' + Mods.currentModDirectory + '|' + Mods.getGlobalMods().join(',');
+		#end
+		return (library == null ? '' : library) + '|' + context;
 	}
 
 	public static function getPath(file:String, ?type:AssetType = TEXT, ?library:Null<String> = null, ?modsAllowed:Bool = false):String
@@ -510,6 +531,13 @@ class Paths
 	
 	static public function image(key:String, ?library:String = null, ?allowGPU:Bool = true):FlxGraphic
 	{
+		var missingContexts:Map<String, Bool> = missingImageCache.get(key);
+		var missContext:String = null;
+		if (missingContexts != null)
+		{
+			missContext = missingImageContext(library);
+			if (missingContexts.exists(missContext)) return null;
+		}
 		var bitmap:BitmapData = null;
 		var file:String = null;
 
@@ -600,7 +628,25 @@ class Paths
 			if (retVal != null) return retVal;
 		}
 
-		trace('oh no its returning null NOOOO ($file)');
+		if (missingContexts == null)
+		{
+			missingContexts = new Map<String, Bool>();
+			missingImageCache.set(key, missingContexts);
+		}
+		if (missContext == null) missContext = missingImageContext(library);
+		if (!missingContexts.exists(missContext))
+		{
+			if (missingImageCount >= MISSING_IMAGE_CACHE_MAX) clearMissingImageCache();
+			missingContexts = missingImageCache.get(key);
+			if (missingContexts == null)
+			{
+				missingContexts = new Map<String, Bool>();
+				missingImageCache.set(key, missingContexts);
+			}
+			missingContexts.set(missContext, true);
+			missingImageCount++;
+			trace('oh no its returning null NOOOO ($file)');
+		}
 		return null;
 	}
 
@@ -638,6 +684,7 @@ class Paths
 			if(bitmap == null) return null;
 		}
 
+		clearMissingImageCache();
 		localTrackedAssets.set(file, true);
 		texTouch(file);		// L1: 记账"这张图刚被请求", 供空闲回收判断
 

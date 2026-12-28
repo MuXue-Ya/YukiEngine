@@ -199,10 +199,11 @@ class PlayState extends MusicBeatState
 	var _cullDistPlayer:Float = 2200;
 	var _cullDistOpponent:Float = 2200;
 	var _visHorizonMs:Float = 2000;
-	var _noteSortArr:Array<Note> = [];
-	var _noteSortIdx:Array<Int> = [];
-	var _noteSortRange:Int = 0;
+	var _noteSortLanes:Array<Array<Note>> = [[], [], [], []];
+	var _noteSortSlots:Array<Array<Int>> = [[], [], [], []];
+	var _noteSortCount:Array<Int> = [0, 0, 0, 0];
 	var _cmpNoteY:Note->Note->Int = null;
+	var _cmpNoteYAsc:Note->Note->Int = null;
 	// Botplay/对手侧同帧同轨只播一次 sing/confirm 动画(Seiun once-per-lane-per-frame)
 	var _botCharAnim:Array<Bool> = [false, false, false, false, false, false, false, false];
 	var _botStrumConfirm:Array<Bool> = [false, false, false, false];
@@ -4878,47 +4879,98 @@ class PlayState extends MusicBeatState
 		return FlxSort.byY(order, a, b);
 	}
 
-	/**
-	 * 只排当前存活且可见的音符(Seiun fasterNoteSort): 隐藏/被剔除的音符不参与排序,
-	 * 排序结果只写回它们原来占的下标槽位, 稳定后仍保持"存活音符之间按层次排列"。
-	 */
+	/** Sort visible notes within each lane; NoteGroup batches lanes separately for drawing. */
 	function fasterNoteSort(order:Int):Void
 	{
-		_noteSortRange = 0;
 		var members:Array<Note> = notes.members;
 		var len:Int = notes.length;
+		for (lane in 0..._noteSortCount.length) _noteSortCount[lane] = 0;
 		for (i in 0...len)
 		{
 			var n:Note = members[i];
 			if (n != null && n.exists && n.visible)
 			{
-				if (_noteSortArr.length <= _noteSortRange) _noteSortArr.push(n);
-				else _noteSortArr[_noteSortRange] = n;
-				if (_noteSortIdx.length <= _noteSortRange) _noteSortIdx.push(i);
-				else _noteSortIdx[_noteSortRange] = i;
-				_noteSortRange++;
+				var lane:Int = n.noteData < 0 ? 0 : n.noteData;
+				while (lane >= _noteSortCount.length)
+				{
+					_noteSortLanes.push([]);
+					_noteSortSlots.push([]);
+					_noteSortCount.push(0);
+				}
+				var bucketIndex:Int = _noteSortCount[lane]++;
+				var bucket:Array<Note> = _noteSortLanes[lane];
+				var slots:Array<Int> = _noteSortSlots[lane];
+				if (bucketIndex < bucket.length) bucket[bucketIndex] = n else bucket.push(n);
+				if (bucketIndex < slots.length) slots[bucketIndex] = i else slots.push(i);
 			}
 		}
 
-		if (_noteSortArr.length > _noteSortRange)
+		for (lane in 0..._noteSortCount.length)
 		{
-			_noteSortArr.resize(_noteSortRange);
-			_noteSortIdx.resize(_noteSortRange);
-		}
-
-		if (_noteSortRange > 1)
-		{
-			if (_cmpNoteY == null)
-				_cmpNoteY = function(a:Note, b:Note):Int {
-					return noteDrawOrder(ClientPrefs.data.downScroll ? FlxSort.ASCENDING : FlxSort.DESCENDING, a, b);
-				};
-			_noteSortArr.sort(_cmpNoteY);
-			for (k in 0..._noteSortRange)
+			var count:Int = _noteSortCount[lane];
+			if (count < 2) continue;
+			var bucket:Array<Note> = _noteSortLanes[lane];
+			if (_cmpNoteYAsc == null) _cmpNoteYAsc = function(a:Note, b:Note):Int return noteDrawOrderStable(FlxSort.ASCENDING, a, b);
+			if (_cmpNoteY == null) _cmpNoteY = function(a:Note, b:Note):Int return noteDrawOrderStable(FlxSort.DESCENDING, a, b);
+			var compare:Note->Note->Int = order == FlxSort.ASCENDING ? _cmpNoteYAsc : _cmpNoteY;
+			var sorted:Bool = true;
+			for (k in 1...count)
 			{
-				var slot:Int = _noteSortIdx[k];
-				var n:Note = _noteSortArr[k];
+				if (compare(bucket[k - 1], bucket[k]) > 0) { sorted = false; break; }
+			}
+			if (sorted) continue;
+			sortNotePrefix(bucket, count, compare);
+			for (k in 0...count)
+			{
+				var slot:Int = _noteSortSlots[lane][k];
+				var n:Note = bucket[k];
 				members[slot] = n;
 				n.memberIndex = slot;
+			}
+		}
+		for (lane in 0..._noteSortCount.length)
+		{
+			var bucket:Array<Note> = _noteSortLanes[lane];
+			for (i in _noteSortCount[lane]...bucket.length) bucket[i] = null;
+		}
+	}
+
+	static function noteDrawOrderStable(order:Int, a:Note, b:Note):Int
+	{
+		var result:Int = noteDrawOrder(order, a, b);
+		return result != 0 ? result : a.memberIndex - b.memberIndex;
+	}
+
+	/** In-place heap sort for a lane bucket prefix; no per-frame temporary array allocation. */
+	static function sortNotePrefix(items:Array<Note>, count:Int, compare:Note->Note->Int):Void
+	{
+		var start:Int = Std.int(count / 2) - 1;
+		while (start >= 0)
+		{
+			var root:Int = start;
+			while (root * 2 + 1 < count)
+			{
+				var child:Int = root * 2 + 1;
+				if (child + 1 < count && compare(items[child], items[child + 1]) < 0) child++;
+				if (compare(items[root], items[child]) >= 0) break;
+				var swap:Note = items[root]; items[root] = items[child]; items[child] = swap;
+				root = child;
+			}
+			start--;
+		}
+		var end:Int = count - 1;
+		while (end > 0)
+		{
+			var swap:Note = items[end]; items[end] = items[0]; items[0] = swap;
+			end--;
+			var root:Int = 0;
+			while (root * 2 + 1 <= end)
+			{
+				var child:Int = root * 2 + 1;
+				if (child + 1 <= end && compare(items[child], items[child + 1]) < 0) child++;
+				if (compare(items[root], items[child]) >= 0) break;
+				swap = items[root]; items[root] = items[child]; items[child] = swap;
+				root = child;
 			}
 		}
 	}
