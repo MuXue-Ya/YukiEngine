@@ -15,7 +15,6 @@ import flixel.input.FlxInput.FlxInputState;
  *       下一帧菜单 update 读取时状态准确(仅一帧 justPressed/justReleased)。
  */
 @:access(flixel.input.touch.FlxTouch)
-@:access(flixel.input.touch.FlxTouchManager)
 class AndroidMouseBridge
 {
 	#if FLX_TOUCH
@@ -25,11 +24,15 @@ class AndroidMouseBridge
 	static var _inited:Bool = false;
 	static var _wasDown:Bool = false;
 	static var _lastState:flixel.FlxState = null;
+	static var _lastSubState:flixel.FlxState = null;
+	static var _tracedPre:Bool = false;
+	static var _tracedPost:Bool = false;
 
 	public static function init():Void
 	{
 		if (_inited) return;
 		_inited = true;
+		BootTrace.mark('AndroidMouseBridge.init enter');
 		FlxG.signals.preUpdate.add(onPreUpdate);
 		FlxG.signals.postUpdate.add(onPostUpdate);
 	}
@@ -60,81 +63,50 @@ class AndroidMouseBridge
 	}
 
 	/**
-	 * 我们注入的合成触点只能归自己管, 绝不能进入 FlxTouchManager 的回收池/缓存:
-	 * 切场景时 FlxTouchManager.reset() 会把 list 里所有触点(含我们注入的)塞进 _inactiveTouches,
-	 * 打歌时它被当成真手指回收, 随后这里每帧把它改回 RELEASED/鼠标坐标 → 那根手指直接失效
-	 * (表现: 三指只认两指、四指只认三指)。这里每帧把它从池里摘掉; 若已被真手指接手则让给真手指。
+	 * FlxGame 的 state switch 和 FlxState 的 substate switch 都会调用
+	 * FlxG.inputs.onStateSwitch(), 把当时在列表里的触点放入回收池。
+	 * 如果鼠标桥继续持有那个 FlxTouch 对象, 真手指复用它后就会被鼠标桥从列表里删掉,
+	 * 表现为"三指只认两指、四指只认三指"。
+	 * 在跨帧边界前丢弃引用即可: 对象归 FlxTouchManager 回收, 鼠标桥下一帧再建新的合成触点。
 	 */
-	static function sanitizeTouch():Void
+	static function syncInputOwner():Void
 	{
-		if (_touch == null) return;
-		try
+		var st:flixel.FlxState = FlxG.state;
+		var sub:flixel.FlxState = (st != null) ? st.subState : null;
+		var stateChanged:Bool = st != _lastState;
+		var subChanged:Bool = sub != _lastSubState;
+		if (stateChanged || subChanged)
 		{
-			var mgr = FlxG.touches;
-			if (mgr == null) return;
-
-			// FlxG.inputs.onStateSwitch() 会把 list 里的合成鼠标触点也放进 inactive pool。
-			// 真手指若在下一帧前复用了它，manager 会把它登记进 _touchesCache；此时它已是
-			// 真手指的 FlxTouch，必须先识别并放手，不能再被鼠标桥改坐标/改按下状态/从 list 摘掉。
-			var cache:Map<Int, FlxTouch> = mgr._touchesCache;
-			if (cache != null)
-			{
-				// SDL touch IDs are device-defined; a real finger may reuse this object under a
-				// different ID. Compare object identity across the whole cache, not only our old ID.
-				for (k in cache.keys())
-				{
-					if (cache.get(k) == _touch)
-					{
-						_touch = null;
-						_inList = false;
-						_wasDown = false;
-						return;
-					}
-				}
-			}
-
-			var pool:Array<FlxTouch> = mgr._inactiveTouches;
-			if (pool != null)
-			{
-				var i:Int = pool.indexOf(_touch);
-				while (i >= 0)
-				{
-					pool.splice(i, 1);
-					i = pool.indexOf(_touch);
-				}
-			}
-
+			_touch = null;
+			_inList = false;
+			if (stateChanged) _wasDown = false;
+			_lastState = st;
+			_lastSubState = sub;
 		}
-		catch (e:Dynamic) {}
 	}
 
 	static function onPreUpdate():Void
 	{
-		// 先检查所有权，再摘除；如果鼠标触点已被真手指复用，不能误删那根真触点。
-		sanitizeTouch();
+		if (!_tracedPre)
+		{
+			_tracedPre = true;
+			BootTrace.mark('bridge first preUpdate');
+		}
+		syncInputOwner();
 		removeFromList();
-		sanitizeTouch();
 	}
 
 	static function onPostUpdate():Void
 	{
+		if (!_tracedPost)
+		{
+			_tracedPost = true;
+			BootTrace.mark('bridge first postUpdate');
+		}
 		try
 		{
 			if (FlxG.touches == null) return;
-			// onStateSwitch 的 reset 可能刚把旧合成触点回收到池里，也可能已被真实触摸复用。
-			sanitizeTouch();
-			// 场景切换时清空残留按下状态, 防止旧触点卡成"一直按住"
-			if (FlxG.state != _lastState)
-			{
-				_lastState = FlxG.state;
-				_wasDown = false;
-				if (_touch != null)
-				{
-					removeFromList();
-					_touch.input.reset();
-				}
-				sanitizeTouch();
-			}
+			syncInputOwner();
 			var noMenu:Bool = inGameplayNoMenu();
 
 			// 指针显隐: 菜单/暂停界面显示, 打歌实战隐藏; 光标位置跟随鼠标
@@ -160,7 +132,6 @@ class AndroidMouseBridge
 				_touch.input.current = RELEASED;
 				_touch.input.last = RELEASED;
 				_wasDown = false;
-				sanitizeTouch();
 				return;
 			}
 

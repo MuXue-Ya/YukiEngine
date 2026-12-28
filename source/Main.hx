@@ -49,12 +49,14 @@ class Main extends Sprite
 
 	public static function main():Void
 	{
+		backend.BootTrace.mark('Haxe main enter');
 		Lib.current.addChild(new Main());
 	}
 
 	public function new()
 	{
 		super();
+		backend.BootTrace.mark('Main.new after super');
 
 		// ===== GC 调参: hxcpp 裸默认在 300-450MB 堆+10-20MB/s 分配率下 0.4-1.1s/次 GC(P90 暂停 43ms)≈尖帧风暴 =====
 		// 拉大余量换平滑: 预计 GC 频率降 5-10x; 代价=堆多占 100-300MB(5GB 机器可承受)
@@ -69,10 +71,13 @@ class Main extends Sprite
 		cpp.vm.Gc.setMinimumFreeSpace(160 * 1024 * 1024);	// 96 → 160MB: 空闲低于此值才 GC/扩堆
 		cpp.vm.Gc.setTargetFreeSpacePercentage(50);			// 40 → 50%: 每次扩得更整, 扩的次数更少
 		#end
+		backend.BootTrace.mark('GC settings done');
 
         #if mobile
 		StorageSystem.getPermissions();
+		backend.BootTrace.mark('permissions done');
 		StorageSystem.migrateLegacyDirectory();
+		backend.BootTrace.mark('legacy migration done');
 		var __dataDir:String = StorageSystem.getDirectory();
 		try
 		{
@@ -86,28 +91,34 @@ class Main extends Sprite
 		}
 		// 真实触屏按下时刻登记(配合 lime-modified 的 timestamp 透传, 供异步判定使用)
 		mobile.backend.input.TouchPressTime.init();
+		backend.BootTrace.mark('TouchPressTime init done');
 
 		// 运行日志环: 接管全局 trace, 崩溃报告会附带最近 600 行
 		backend.DebugLog.init();
+		backend.BootTrace.mark('DebugLog init done');
 
 		FlxG.signals.preUpdate.add(function()
 		{
 			MobileUtil.updateInputMethod();
 		});
 		backend.AndroidMouseBridge.init();
+		backend.BootTrace.mark('AndroidMouseBridge init done');
 
 		// 性能探测点: 默认关闭(只保留崩溃处理器写 crash/*.txt), 关闭时不注册每帧信号
 		backend.PerfProbe.init();
+		backend.BootTrace.mark('PerfProbe init done');
 		// 信号常驻注册: onXxx 内部会按 enabled 早退, 开销只有一次函数调用;
 		// 这样设置里随时可以打开「性能诊断」而不必重启游戏
 		FlxG.signals.preUpdate.add(function() { backend.PerfProbe.onPreUpdate(); });
 		FlxG.signals.postUpdate.add(function() { backend.PerfProbe.onPostUpdate(); });
 		FlxG.signals.preDraw.add(function() { backend.PerfProbe.onPreDraw(); });
 		FlxG.signals.postDraw.add(function() { backend.PerfProbe.onPostDraw(); });
+		backend.BootTrace.mark('Main.new signals done');
 		#end
 
 		if (stage != null)
 		{
+			backend.BootTrace.mark('calling init()');
 			init();
 		}
 		else
@@ -128,6 +139,7 @@ class Main extends Sprite
 
 	private function setupGame():Void
 	{
+		backend.BootTrace.mark('setupGame enter');
 		#if desktop
 		var stageWidth:Int = Lib.current.stage.stageWidth;
 		var stageHeight:Int = Lib.current.stage.stageHeight;
@@ -144,10 +156,15 @@ class Main extends Sprite
 
 		#if LUA_ALLOWED Lua.set_callbacks_function(cpp.Callable.fromStaticFunction(psychlua.CallbackHandler.call)); #end
 		Controls.instance = new Controls();
+		backend.BootTrace.mark('Controls created');
 		ClientPrefs.loadDefaultKeys();
+		backend.BootTrace.mark('ClientPrefs keys loaded');
 		#if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
+		backend.BootTrace.mark('Achievements loaded');
+		backend.BootTrace.mark('before FlxGame addChild');
 		addChild(new FlxGame(game.width, game.height, game.initialState, #if (flixel < "5.0.0") game.zoom, #end game.framerate, game.framerate,
 			game.skipSplash, game.startFullscreen));
+		backend.BootTrace.mark('FlxGame addChild done');
 
 		fpsVar = new FPSCounter(10, 3, 0xFFFFFF);
 		addChild(fpsVar);
@@ -179,6 +196,7 @@ class Main extends Sprite
 		#if CRASH_HANDLER
 		Lib.current.loaderInfo.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR, onCrash);
 		#end
+		backend.BootTrace.mark('crash handler registered');
 
 		// 启动时按"不限帧"配置一次(vsync=false), 与 Project.xml 对齐
 		applyFramerateAndVsync();
@@ -346,6 +364,7 @@ class Main extends Sprite
 
 	function onCrash(e:UncaughtErrorEvent):Void
 	{
+		backend.BootTrace.mark('CRASH handler entered: ' + Std.string(e.error).substr(0, 160));
 		var errMsg:String = "";
 		var path:String;
 		var callStack:Array<StackItem> = CallStack.exceptionStack(true);

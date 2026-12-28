@@ -71,9 +71,11 @@ class TitleState extends MusicBeatState
 
 	override public function create():Void
 	{
+		backend.BootTrace.mark('TitleState.create enter');
 		#if mobile
 		StorageSystem.checkAndExtract(); // 资产库全部就绪后再解压, 保证文件完整
 		#end
+		backend.BootTrace.mark('TitleState checkAndExtract done');
 		Paths.clearStoredMemory();
 
 		#if LUA_ALLOWED
@@ -91,11 +93,14 @@ class TitleState extends MusicBeatState
 
 		curWacky = FlxG.random.getObject(getIntroTextShit());
 
+		backend.BootTrace.mark('TitleState before super.create');
 		super.create();
+		backend.BootTrace.mark('TitleState after super.create');
 
 		FlxG.save.bind('funkin', CoolUtil.getSavePath());
 
 		ClientPrefs.loadPrefs();
+		backend.BootTrace.mark('TitleState prefs loaded');
 
 		#if CHECK_FOR_UPDATES
 		if(ClientPrefs.data.checkForUpdates && !closedState) {
