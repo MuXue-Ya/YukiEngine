@@ -12,9 +12,6 @@ import lime.utils.AssetLibrary;
 import lime.utils.AssetManifest;
 
 import backend.StageData;
-import ui.md3.MD3Theme;
-import ui.md3.MD3Rounded;
-import ui.md3.FrostPanel;
 
 import haxe.io.Path;
 
@@ -43,90 +40,38 @@ class LoadingState extends MusicBeatState
 	}
 
 	var background:FlxSprite;
-	var logo:FlxSprite;
-	var panel:FlxSprite;
 	var titleText:FlxText;
 	var detailText:FlxText;
 	var versionText:FlxText;
-	var waveform:Array<FlxSprite> = [];
 	var loadBar:FlxSprite;
 	var loadTrack:FlxSprite;
 	var loadBarWidth:Float = 0;
 	var loadBarRect:FlxRect;
-	var loadingTime:Float = 0;
 	override function create()
 	{
-		background = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFF171321);
+		background = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFFFFFFFF);
 		add(background);
-
-		var upperGlow:FlxSprite = new FlxSprite(0, 0).makeGraphic(FlxG.width, Std.int(FlxG.height * 0.42), MD3Theme.primary);
-		upperGlow.alpha = 0.12;
-		add(upperGlow);
-		var lowerGlow:FlxSprite = new FlxSprite(0, Std.int(FlxG.height * 0.64)).makeGraphic(FlxG.width, Std.int(FlxG.height * 0.36), MD3Theme.tertiary);
-		lowerGlow.alpha = 0.08;
-		add(lowerGlow);
-
-		logo = new FlxSprite().loadGraphic(Paths.image('logo'));
-		logo.setGraphicSize(Std.int(Math.min(FlxG.width * 0.36, 350)));
-		logo.updateHitbox();
-		logo.screenCenter(X);
-		logo.y = FlxG.height * 0.14;
-		logo.antialiasing = ClientPrefs.data.antialiasing;
-		add(logo);
-
-		var panelWidth:Float = Math.min(820, FlxG.width - 48);
-		var panelHeight:Float = 206;
-		var panelX:Float = (FlxG.width - panelWidth) * 0.5;
-		var panelY:Float = FlxG.height * 0.59;
-		panel = new FlxSprite(panelX, panelY);
-		panel.pixels = FrostPanel.skin(panelWidth, panelHeight, 28);
-		panel.color = MD3Theme.surfaceContainer;
-		panel.alpha = FrostPanel.cardAlpha(0.94);
-		add(panel);
-
-		titleText = new FlxText(panelX + 28, panelY + 22, panelWidth - 56, '正在载入', 28);
-		titleText.setFormat(Paths.font('zhongwen.ttf'), 28, MD3Theme.onSurface, CENTER);
+		titleText = new FlxText(0, FlxG.height * 0.43, FlxG.width, '正在载入', 28);
+		titleText.setFormat(Paths.font('zhongwen.ttf'), 28, 0xFF202124, CENTER);
 		add(titleText);
 
-		detailText = new FlxText(panelX + 28, panelY + 60, panelWidth - 56, loadingDetail(), 15);
-		detailText.setFormat(Paths.font('zhongwen.ttf'), 15, MD3Theme.onSurfaceVariant, CENTER);
+		detailText = new FlxText(24, FlxG.height * 0.49, FlxG.width - 48, loadingDetail(), 15);
+		detailText.setFormat(Paths.font('zhongwen.ttf'), 15, 0xFF5F6368, CENTER);
 		add(detailText);
 
-		versionText = new FlxText(panelX + 28, panelY + panelHeight - 30, panelWidth - 56, backend.YukiVersion.DISPLAY, 12);
-		versionText.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant, CENTER);
-		versionText.alpha = 0.72;
+		versionText = new FlxText(24, FlxG.height * 0.62, FlxG.width - 48, backend.YukiVersion.DISPLAY, 12);
+		versionText.setFormat(Paths.font('zhongwen.ttf'), 12, 0xFF5F6368, CENTER);
 		add(versionText);
-
-		var waveWidth:Float = Math.min(panelWidth - 88, 620);
-		var waveGap:Float = 8;
-		var waveBarWidth:Float = 8;
-		var waveCount:Int = Std.int(Math.floor((waveWidth + waveGap) / (waveBarWidth + waveGap)));
-		var waveTotalWidth:Float = waveCount * waveBarWidth + (waveCount - 1) * waveGap;
-		var waveX:Float = (FlxG.width - waveTotalWidth) * 0.5;
-		var waveY:Float = panelY + 98;
-		for (i in 0...waveCount)
-		{
-			var wave:FlxSprite = new FlxSprite(waveX + i * (waveBarWidth + waveGap), waveY);
-			wave.pixels = MD3Rounded.createBitmap(waveBarWidth, 22, 4);
-			wave.color = (i % 3 == 0) ? MD3Theme.tertiary : MD3Theme.primary;
-			wave.origin.set(waveBarWidth * 0.5, 11);
-			wave.scale.y = 0.3;
-			add(wave);
-			waveform.push(wave);
-		}
-
-		loadBarWidth = Math.min(waveTotalWidth, panelWidth - 88);
+		loadBarWidth = Math.max(1, Math.min(620, FlxG.width - 96));
 		var barX:Float = (FlxG.width - loadBarWidth) / 2;
-		var barY:Float = panelY + 131;
+		var barY:Float = FlxG.height * 0.56;
 		loadTrack = new FlxSprite(barX, barY);
-		loadTrack.pixels = FrostPanel.skin(loadBarWidth, 14, 7);
-		loadTrack.color = MD3Theme.primaryContainer;
+		loadTrack.makeGraphic(Std.int(loadBarWidth), 12, 0xFFE5E7EB);
 		add(loadTrack);
 
 		loadBar = new FlxSprite(barX, barY);
-		loadBar.pixels = MD3Rounded.createBitmap(loadBarWidth, 14, 7);
-		loadBar.color = MD3Theme.primary;
-		loadBarRect = FlxRect.get(0, 0, 0, 14);
+		loadBar.makeGraphic(Std.int(loadBarWidth), 12, 0xFF4285F4);
+		loadBarRect = FlxRect.get(0, 0, 0, 12);
 		loadBar.clipRect = loadBarRect;
 		add(loadBar);
 		
@@ -146,7 +91,7 @@ class LoadingState extends MusicBeatState
 				}
 
 				var fadeTime = 0.5;
-				FlxG.camera.fade(FlxColor.fromInt(0xFF171321), fadeTime, true);
+				FlxG.camera.fade(FlxColor.WHITE, fadeTime, true);
 				new FlxTimer().start(fadeTime + MIN_TIME, function(_) introComplete());
 			}
 		);
@@ -163,29 +108,35 @@ class LoadingState extends MusicBeatState
 			// @:privateAccess
 			// library.pathGroups.set(symbolPath, [library.__cacheBreak(symbolPath)]);
 			var callback = callbacks.add("song:" + path);
-			Assets.loadSound(path).onComplete(function (_) { callback(); });
+			Assets.loadSound(path).onComplete(function (_) { callback(); }).onError(function (error)
+			{
+				trace('[LoadingState] sound load failed, continuing with fallback: ' + path + ' :: ' + error);
+				callback();
+			});
 		}
 	}
 	
-	function checkLibrary(library:String) {
-		trace(Assets.hasLibrary(library));
-		if (Assets.getLibrary(library) == null)
+	function checkLibrary(library:String)
+	{
+		if (Assets.getLibrary(library) != null) return;
+		@:privateAccess
+		if (!LimeAssets.libraryPaths.exists(library))
 		{
-			@:privateAccess
-			if (!LimeAssets.libraryPaths.exists(library))
-				throw new haxe.Exception("Missing library: " + library);
-
-			var callback = callbacks.add("library:" + library);
-			Assets.loadLibrary(library).onComplete(function (_) { callback(); });
+			trace('[LoadingState] library is not registered, falling back to shared assets: ' + library);
+			return;
 		}
+
+		var callback = callbacks.add("library:" + library);
+		Assets.loadLibrary(library).onComplete(function (_) { callback(); }).onError(function (error)
+		{
+			trace('[LoadingState] library load failed, falling back to shared assets: ' + library + ' :: ' + error);
+			callback();
+		});
 	}
 	
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
-		loadingTime += elapsed;
-		for (i in 0...waveform.length)
-			waveform[i].scale.y = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(loadingTime * 3.2 - i * 0.34));
 
 		if(callbacks != null) {
 			targetShit = FlxMath.remapToRange(callbacks.numRemaining / callbacks.length, 1, 0, 0, 1);
@@ -241,7 +192,7 @@ class LoadingState extends MusicBeatState
 		var needsLoading:Bool = false;
 		if (PlayState.SONG != null)
 			needsLoading = !isSoundLoaded(getSongPath()) || (PlayState.SONG.needsVoices && !isSoundLoaded(getVocalPath()));
-		if (directory != null && directory.length > 0 && directory != 'shared')
+		if (directory != null && directory.length > 0 && directory != 'shared' && isLibraryRegistered('week_assets'))
 			needsLoading = needsLoading || !isLibraryLoaded('week_assets');
 
 		if (needsLoading)
@@ -261,6 +212,12 @@ class LoadingState extends MusicBeatState
 	static function isLibraryLoaded(library:String):Bool
 	{
 		return Assets.getLibrary(library) != null;
+	}
+
+	static function isLibraryRegistered(library:String):Bool
+	{
+		@:privateAccess
+		return LimeAssets.libraryPaths.exists(library);
 	}
 	
 	override function destroy()
