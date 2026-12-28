@@ -83,6 +83,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
+          if ! gh release view v1.0.4 >/dev/null 2>&1; then
+            gh release create v1.0.4 --target master \
+              --title "YukiEngine 1.0.4" \
+              --notes "YukiEngine 1.0.4 Android APK 与 PC Windows x64 便携包。签名指纹按仓库 key.keystore 校验。" \
+              || gh release view v1.0.4
+          fi
+          gh release upload v1.0.4 YukiEngine-PC-Windows-x64.zip YukiEngine-PC-Windows-x64.zip.sha256 --clobber
           gh release view pc-latest >/dev/null 2>&1 || gh release create pc-latest --title "YukiEngine PC (Windows x64 最新构建)" --notes "电脑版自动构建；下载 YukiEngine-PC-Windows-x64.zip 解压即玩（已内置视频播放库）。" --prerelease || true
           gh release upload pc-latest YukiEngine-PC-Windows-x64.zip YukiEngine-PC-Windows-x64.zip.sha256 --clobber
           {
