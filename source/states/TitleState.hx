@@ -127,9 +127,11 @@ class TitleState extends MusicBeatState
 		#end
 
 		Highscore.load();
+		backend.BootTrace.mark('TitleState highscore loaded');
 
 		// IGNORE THIS!!!
 		titleJSON = tjson.TJSON.parse(Paths.getTextFromFile('images/gfDanceTitle.json'));
+		backend.BootTrace.mark('TitleState title json loaded');
 
 		#if TITLE_SCREEN_EASTER_EGG
 		if (FlxG.save.data.psychDevsEasterEgg == null) FlxG.save.data.psychDevsEasterEgg = ''; //Crash prevention
@@ -183,6 +185,7 @@ class TitleState extends MusicBeatState
 			}
 		}
 		#end
+		backend.BootTrace.mark('TitleState.create done');
 	}
 
 	var logoBl:FlxSprite;
@@ -194,6 +197,7 @@ class TitleState extends MusicBeatState
 
 	function startIntro()
 	{
+		backend.BootTrace.mark('TitleState.startIntro enter');
 		if (!initialized)
 		{
 			if(FlxG.sound.music == null) {
@@ -263,6 +267,7 @@ class TitleState extends MusicBeatState
 
 		add(gfDance);
 		add(logoBl);
+		backend.BootTrace.mark('TitleState startIntro gfx created');
 		if(swagShader != null)
 		{
 			gfDance.shader = swagShader.shader;
@@ -281,6 +286,7 @@ class TitleState extends MusicBeatState
 		startLabel = new FlxText(startPill.x, startPill.y + 19, 280, '点击屏幕开始', 22);
 		startLabel.setFormat(Paths.font('zhongwen.ttf'), 22, MD3Theme.onPrimary, flixel.text.FlxTextAlign.CENTER);
 		add(startLabel);
+		backend.BootTrace.mark('TitleState startIntro start button created');
 
 		var logo:FlxSprite = new FlxSprite().loadGraphic(Paths.image('logo'));
 		logo.antialiasing = ClientPrefs.data.antialiasing;
@@ -318,6 +324,7 @@ class TitleState extends MusicBeatState
 			initialized = true;
 
 		Paths.clearUnusedMemory();
+		backend.BootTrace.mark('TitleState.startIntro done');
 		// credGroup.add(credTextShit);
 	}
 
