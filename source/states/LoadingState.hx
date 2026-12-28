@@ -5,6 +5,7 @@ import lime.app.Future;
 
 import flixel.FlxState;
 import flixel.math.FlxRect;
+import flixel.addons.transition.FlxTransitionableState;
 
 import openfl.utils.Assets;
 import lime.utils.Assets as LimeAssets;
@@ -159,7 +160,10 @@ class LoadingState extends MusicBeatState
 	{
 		if (stopMusic && FlxG.sound.music != null)
 			FlxG.sound.music.stop();
-		
+
+		// LoadingState is the only loading UI; do not show CustomFadeTransition on either side of this switch.
+		FlxTransitionableState.skipNextTransIn = true;
+		FlxTransitionableState.skipNextTransOut = true;
 		MusicBeatState.switchState(target);
 	}
 	
@@ -175,7 +179,10 @@ class LoadingState extends MusicBeatState
 	
 	inline static public function loadAndSwitchState(target:FlxState, stopMusic = false)
 	{
-		MusicBeatState.switchState(getNextState(target, stopMusic));
+		var nextState:FlxState = getNextState(target, stopMusic);
+		if (Std.isOfType(nextState, LoadingState))
+			FlxTransitionableState.skipNextTransIn = true;
+		MusicBeatState.switchState(nextState);
 	}
 	
 	static function getNextState(target:FlxState, stopMusic = false):FlxState
