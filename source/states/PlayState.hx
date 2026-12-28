@@ -202,6 +202,7 @@ class PlayState extends MusicBeatState
 	var _noteSortLanes:Array<Array<Note>> = [[], [], [], []];
 	var _noteSortSlots:Array<Array<Int>> = [[], [], [], []];
 	var _noteSortCount:Array<Int> = [0, 0, 0, 0];
+	var _noteSortNeedsValidation:Bool = false;
 	var _cmpNoteY:Note->Note->Int = null;
 	var _cmpNoteYAsc:Note->Note->Int = null;
 	// Botplay/对手侧同帧同轨只播一次 sing/confirm 动画(Seiun once-per-lane-per-frame)
@@ -2174,7 +2175,7 @@ class PlayState extends MusicBeatState
 		{
 			if (FlxG.sound.music != null && !startingSong)
 			{
-				resyncVocals();
+				resyncVocals('resume');
 			}
 			FlxTimer.globalManager.forEach(function(tmr:FlxTimer) if(!tmr.finished) tmr.active = true);
 			FlxTween.globalManager.forEach(function(twn:FlxTween) if(!twn.finished) twn.active = true);
@@ -2221,14 +2222,19 @@ class PlayState extends MusicBeatState
 		#end
 	}
 
-	function resyncVocals():Void
+	function resyncVocals(source:String = 'step'):Void
 	{
 		if(finishTimer != null) return;
+		if (source == 'resume')
+		{
+			lastStepResyncWall = System.getTimer();
+			stepHardJumpLatched = false;
+		}
 
 		// 诊断: 记录每次重同步的偏差, 用于验证"人声卡"是否由高频 resync 引起
 		#if mobile
 		resyncCount++;
-		backend.PerfProbe.log('[音画] resync #' + resyncCount
+		backend.PerfProbe.log('[音画] resync #' + resyncCount + ' source=' + source
 			+ ' music=' + Math.round(FlxG.sound.music.time)
 			+ ' song=' + Math.round(Conductor.songPosition)
 			+ ' vocals=' + Math.round(vocals.time)
@@ -2609,7 +2615,9 @@ class PlayState extends MusicBeatState
 						_frameBotHits = 0;
 						_frameOppHits = 0;
 						resetBotGateArrays();
+						_noteSortNeedsValidation = !hasNoScripts();
 						var __ni:Int = 0;
+						for (__lane in 0..._noteSortCount.length) _noteSortCount[__lane] = 0;
 						while (__ni < notes.length)
 						{
 							var daNote:Note = noteMembers[__ni];
@@ -2620,6 +2628,23 @@ class PlayState extends MusicBeatState
 								continue;
 							}
 							updateDaNote(daNote, fakeCrochet);
+							if (notes.length != __lenBefore) _noteSortNeedsValidation = true;
+							if (daNote.alive && daNote.exists && daNote.visible
+								&& daNote.memberIndex >= 0 && daNote.memberIndex < notes.length && noteMembers[daNote.memberIndex] == daNote)
+							{
+								var __lane:Int = daNote.noteData < 0 ? 0 : daNote.noteData;
+								while (__lane >= _noteSortCount.length)
+								{
+									_noteSortLanes.push([]);
+									_noteSortSlots.push([]);
+									_noteSortCount.push(0);
+								}
+								var __bucketIndex:Int = _noteSortCount[__lane]++;
+								var __laneNotes:Array<Note> = _noteSortLanes[__lane];
+								var __laneSlots:Array<Int> = _noteSortSlots[__lane];
+								if (__bucketIndex < __laneNotes.length) __laneNotes[__bucketIndex] = daNote else __laneNotes.push(daNote);
+								if (__bucketIndex < __laneSlots.length) __laneSlots[__bucketIndex] = daNote.memberIndex else __laneSlots.push(daNote.memberIndex);
+							}
 							if (notes.length == __lenBefore && __ni < notes.length && noteMembers[__ni] == daNote)
 								__ni++;
 						}
@@ -4740,33 +4765,30 @@ class PlayState extends MusicBeatState
 	function fasterNoteSort(order:Int):Void
 	{
 		var members:Array<Note> = notes.members;
-		var len:Int = notes.length;
-		for (lane in 0..._noteSortCount.length) _noteSortCount[lane] = 0;
-		for (i in 0...len)
-		{
-			var n:Note = members[i];
-			if (n != null && n.exists && n.visible)
-			{
-				var lane:Int = n.noteData < 0 ? 0 : n.noteData;
-				while (lane >= _noteSortCount.length)
-				{
-					_noteSortLanes.push([]);
-					_noteSortSlots.push([]);
-					_noteSortCount.push(0);
-				}
-				var bucketIndex:Int = _noteSortCount[lane]++;
-				var bucket:Array<Note> = _noteSortLanes[lane];
-				var slots:Array<Int> = _noteSortSlots[lane];
-				if (bucketIndex < bucket.length) bucket[bucketIndex] = n else bucket.push(n);
-				if (bucketIndex < slots.length) slots[bucketIndex] = i else slots.push(i);
-			}
-		}
-
 		for (lane in 0..._noteSortCount.length)
 		{
 			var count:Int = _noteSortCount[lane];
-			if (count < 2) continue;
 			var laneNotes:Array<Note> = _noteSortLanes[lane];
+			var laneSlots:Array<Int> = _noteSortSlots[lane];
+			if (_noteSortNeedsValidation)
+			{
+				var write:Int = 0;
+				for (read in 0...count)
+				{
+					var candidate:Note = laneNotes[read];
+					var slot:Int = candidate != null ? candidate.memberIndex : -1;
+					if (candidate != null && candidate.alive && candidate.exists && candidate.visible
+						&& slot >= 0 && slot < notes.length && members[slot] == candidate)
+					{
+						laneNotes[write] = candidate;
+						laneSlots[write] = candidate.memberIndex;
+						write++;
+					}
+				}
+				count = write;
+				_noteSortCount[lane] = count;
+			}
+			if (count < 2) continue;
 			if (_cmpNoteYAsc == null) _cmpNoteYAsc = function(a:Note, b:Note):Int return noteDrawOrderStable(FlxSort.ASCENDING, a, b);
 			if (_cmpNoteY == null) _cmpNoteY = function(a:Note, b:Note):Int return noteDrawOrderStable(FlxSort.DESCENDING, a, b);
 			var compare:Note->Note->Int = order == FlxSort.ASCENDING ? _cmpNoteYAsc : _cmpNoteY;
@@ -4776,10 +4798,10 @@ class PlayState extends MusicBeatState
 				if (compare(laneNotes[k - 1], laneNotes[k]) > 0) { sorted = false; break; }
 			}
 			if (sorted) continue;
-			sortNotePrefix(laneNotes, count, compare);
+			sortAndroidNotePrefix(laneNotes, count, compare);
 			for (k in 0...count)
 			{
-				var slot:Int = _noteSortSlots[lane][k];
+				var slot:Int = laneSlots[k];
 				var n:Note = laneNotes[k];
 				members[slot] = n;
 				n.memberIndex = slot;
@@ -4790,12 +4812,48 @@ class PlayState extends MusicBeatState
 			var bucket:Array<Note> = _noteSortLanes[lane];
 			for (i in _noteSortCount[lane]...bucket.length) bucket[i] = null;
 		}
+		_noteSortNeedsValidation = false;
 	}
 
 	static function noteDrawOrderStable(order:Int, a:Note, b:Note):Int
 	{
 		var result:Int = noteDrawOrder(order, a, b);
 		return result != 0 ? result : a.memberIndex - b.memberIndex;
+	}
+
+	/** Android lane repair: binary insertion for small movement, heap fallback on large churn. */
+	static function sortAndroidNotePrefix(items:Array<Note>, count:Int, compare:Note->Note->Int):Void
+	{
+		var shifts:Int = 0;
+		var shiftLimit:Int = count * 2;
+		for (i in 1...count)
+		{
+			var note:Note = items[i];
+			var low:Int = 0;
+			var high:Int = i;
+			while (low < high)
+			{
+				var mid:Int = low + Std.int((high - low) / 2);
+				if (compare(items[mid], note) <= 0) low = mid + 1 else high = mid;
+			}
+			var moveCount:Int = i - low;
+			if (moveCount > 0)
+			{
+				shifts += moveCount;
+				if (shifts > shiftLimit)
+				{
+					sortNotePrefix(items, count, compare);
+					return;
+				}
+				var j:Int = i;
+				while (j > low)
+				{
+					items[j] = items[j - 1];
+					j--;
+				}
+				items[low] = note;
+			}
+		}
 	}
 
 	/** In-place heap sort for a lane bucket prefix; no per-frame temporary array allocation. */
@@ -4833,6 +4891,7 @@ class PlayState extends MusicBeatState
 	}
 
 	public function invalidateNote(note:Note):Void {
+		_noteSortNeedsValidation = true;
 		note.kill();
 		notes.removeFast(note);
 		note.recycle();	// C1: 回收进对象池(替代 destroy, 免每音符堆分配)
@@ -4928,6 +4987,10 @@ class PlayState extends MusicBeatState
 
 	var lastStepHit:Int = -1;
 	var resyncCount:Int = 0;	// 诊断: resync 次数写入 perf_log, 用来验证"人声卡"是否消失
+	var lastStepResyncWall:Int = -10000;
+	var stepHardJumpLatched:Bool = false;
+	static inline var STEP_RESYNC_COOLDOWN_MS:Int = 500;
+	static inline var STEP_RESYNC_HARD_JUMP_MS:Float = 500;
 	var vocalsFollowTimer:Float = 0;						// 人声跟随: 检查间隔计时
 	var vocalsFixCount:Int = 0;								// 修正次数(上限 16, 只写前 8 次日志)
 	static inline var VOCALS_FOLLOW_TOL:Float = 35;			// 人声与伴奏偏差超过 35ms 才 seek
@@ -4946,12 +5009,23 @@ class PlayState extends MusicBeatState
 			// 判据: 单侧偏差 >3s 只可能是 seek/歌末/从头再来, 不是漂移 → 不修。
 			var vocalJump:Float = (vocals.length > 0) ? Math.abs(vocals.time - timeSub) : 0;
 			var oppJump:Float = (opponentVocals.length > 0) ? Math.abs(opponentVocals.time - timeSub) : 0;
+			var musicDiff:Float = FlxG.sound.music.time - timeSub;
+			var hasLargeJump:Bool = Math.abs(musicDiff) > STEP_RESYNC_HARD_JUMP_MS
+				|| vocalJump > STEP_RESYNC_HARD_JUMP_MS || oppJump > STEP_RESYNC_HARD_JUMP_MS;
+			if (!hasLargeJump) stepHardJumpLatched = false;
 			if (vocalJump < 3000 && oppJump < 3000
-			&& (Math.abs(FlxG.sound.music.time - timeSub) > syncTime ||
+			&& (Math.abs(musicDiff) > syncTime ||
 			(vocals.length > 0 && vocalJump > syncTime) ||
 			(opponentVocals.length > 0 && oppJump > syncTime)))
 			{
-				resyncVocals();
+				var wallNow:Int = System.getTimer();
+				if ((hasLargeJump && !stepHardJumpLatched)
+					|| (!hasLargeJump && wallNow - lastStepResyncWall >= STEP_RESYNC_COOLDOWN_MS))
+				{
+					lastStepResyncWall = wallNow;
+					stepHardJumpLatched = hasLargeJump;
+					resyncVocals('step');
+				}
 			}
 		}
 
