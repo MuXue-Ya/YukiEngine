@@ -263,7 +263,7 @@ class StoryMenuState extends MusicBeatState
 		{
 			panelK += (1 - panelK) * (1 - Math.exp(-elapsed * 14));
 			if (panelK > 0.995) panelK = 1;
-			panelCard.alpha = FrostPanel.cardAlpha(0.92) * panelK;
+			panelCard.alpha = FrostPanel.cardAlpha(1.0) * panelK;
 			weekNameText.alpha = panelK;
 			weekCountText.alpha = panelK * 0.85;
 			divider.alpha = 0.32 * panelK;
@@ -384,7 +384,7 @@ class StoryMenuState extends MusicBeatState
 
 			var sel:Bool = (i == curWeek);
 			card.color = sel ? MD3Theme.primaryContainer : MD3Theme.surfaceContainerHigh;
-			card.alpha = (sel ? 1.0 : FrostPanel.cardAlpha(0.85)) * k;
+			card.alpha = (sel ? 1.0 : FrostPanel.cardAlpha(1.0)) * k;
 			card.x = listX + slide;
 			rowTags[i].x = listX + 20 + slide;
 			rowLabels[i].x = listX + 108 + slide;

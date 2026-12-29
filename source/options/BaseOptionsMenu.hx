@@ -77,7 +77,7 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		add(switchGroup);
 
 		descBox = new FlxSprite().makeGraphic(1, 1, MD3Theme.surfaceContainerHigh);
-		descBox.alpha = 0.95;
+		descBox.alpha = 1.0;
 		add(descBox);
 
 		// MD3 统一页头(与设置/按键/校准相同返回胶囊与标题坐标)

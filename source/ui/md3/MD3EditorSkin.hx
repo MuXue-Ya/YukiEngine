@@ -34,7 +34,7 @@ class MD3EditorSkin
 		var skin = new FlxUI9SliceSprite(0, 0, MD3Rounded.createBitmap(w, h, r), new Rectangle(0, 0, w, h), [r, r, Std.int(w) - r, Std.int(h) - r]);
 		skin.color = MD3Theme.surfaceContainer;
 		menu.replaceBack(skin);
-		menu.getBack().alpha = FrostPanel.cardAlpha(0.98);
+		menu.getBack().alpha = FrostPanel.cardAlpha(1.0);
 
 		for (i in 0...menu.numTabs)
 		{
