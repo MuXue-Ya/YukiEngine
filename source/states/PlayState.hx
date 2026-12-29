@@ -5397,8 +5397,15 @@ class PlayState extends MusicBeatState
 		var char:Character = controlledCharacter();
 		if (char == null || char.isAnimationNull()) return;
 		var anim:String = char.getAnimationName();
-		if((char.isAnimationFinished() || char.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration)
-			&& anim.startsWith('sing') && !anim.endsWith('miss'))
+		if (!anim.startsWith('sing') || anim.endsWith('miss')) return;
+		var holdThreshold:Float = Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration;
+		// 长按动画(singX-hold / -hold-loop)播完不等于长按结束：只有尾巴暂停命中、holdTimer 超时后才回待机
+		if (anim.endsWith('-hold') || anim.endsWith('-hold-loop'))
+		{
+			if (char.holdTimer > holdThreshold) char.dance();
+			return;
+		}
+		if ((char.isAnimationFinished() || char.holdTimer > holdThreshold))
 			char.dance();
 	}
 
