@@ -60,6 +60,12 @@ class PerfProbe
 	// D2: 音符循环(每帧遍历存活音符)耗时 —— 曲3(7567 音符)update 里的另一半嫌疑
 	static var noteSum:Float = 0;
 	static var noteMax:Float = 0;
+	// Update-stage timers, aggregated once per second. Note/script timers are reported separately.
+	// 0=super/group, 1=pre-chart logic, 2=chart materialisation, 3=post-chart gameplay.
+	static var phaseSum:Array<Float> = [0, 0, 0, 0];
+	static var phaseMax:Array<Float> = [0, 0, 0, 0];
+	static var peakResidentNotes:Int = 0;
+	static var peakUnspawnNotes:Int = 0;
 	static var segWaitMs:Float = 0;
 	static var segScriptMs:Float = 0;
 	static var segNoteMs:Float = 0;
@@ -119,6 +125,9 @@ class PerfProbe
 	public static function init():Void
 	{
 		if (!enabled) return;
+		for (i in 0...phaseSum.length) { phaseSum[i] = 0; phaseMax[i] = 0; }
+		peakResidentNotes = 0;
+		peakUnspawnNotes = 0;
 		#if (sys && mobile)
 		try
 		{
@@ -134,6 +143,7 @@ class PerfProbe
 			fileHead.push('> 2)「每秒采样」：具体卡在哪一秒，看那一行的更新/绘制/等待谁最大；');
 			fileHead.push('> 3)「尖帧」：超过 40ms 的帧逐帧列出，并写清卡在逻辑、渲染还是等垂直同步。');
 			fileHead.push('> 时间列 = 启动后经过的秒数。更新 = 游戏逻辑，绘制 = 渲染，等待 = 等垂直同步（大 = CPU 在等 GPU）。');
+			fileHead.push('> 阶段ms(super/pre/chart/post) = 各更新阶段每帧均值/峰值；Note/脚本另列；音符数 = resident/unspawn 每秒峰值。');
 			fileHead.push('');
 			pushBootInfo();
 			mdDirty = true;	// 保证启动头先落一次盘
@@ -293,7 +303,7 @@ class PerfProbe
 			}
 			else if (judgeMissCount > 0) judgeLine = ' 判定miss=' + judgeMissCount;
 
-			var remark:String = StringTools.trim(allocSplit + allocLine() + driftLine() + judgeLine + eventSecLine());
+			var remark:String = StringTools.trim(allocSplit + phaseLine() + noteCountLine() + allocLine() + driftLine() + judgeLine + eventSecLine());
 			pushMdRow('sec', [fmt(now), shortState(curStateName()), '' + Math.round(secFrames / sec),
 				r1(updAvg) + '/' + r1(updMax), r1(drawAvg) + '/' + r1(drawMax),
 				r1(waitSum / Math.max(1, secFrames)) + '/' + r1(waitMax),
@@ -318,6 +328,9 @@ class PerfProbe
 			judgeCount = 0; judgeMissCount = 0; judgeSum = 0;
 			for (i in 0...judgeBuckets.length) judgeBuckets[i] = 0;
 			secStartMs = now;
+			for (i in 0...phaseSum.length) { phaseSum[i] = 0; phaseMax[i] = 0; }
+			peakResidentNotes = 0;
+			peakUnspawnNotes = 0;
 			summariesSinceFlush++;
 			if (summariesSinceFlush >= 10) flush();	// 约10秒落盘一次(整篇重写, 太频繁没必要)
 
@@ -478,6 +491,34 @@ class PerfProbe
 		noteSum += ms;
 		if (ms > noteMax) noteMax = ms;
 	}
+
+	/** Add one measured update stage (0=super/group, 1=pre-chart, 2=chart materialisation, 3=post-chart). */
+	public static function addUpdatePhaseMs(id:Int, ms:Float):Void
+	{
+		if (!enabled || ms <= 0 || id < 0 || id >= phaseSum.length) return;
+		phaseSum[id] += ms;
+		if (ms > phaseMax[id]) phaseMax[id] = ms;
+	}
+
+	/** Peak counts only; caller passes already-available lengths, so no extra group scan is needed. */
+	public static function noteCounts(resident:Int, unspawn:Int):Void
+	{
+		if (!enabled) return;
+		if (resident > peakResidentNotes) peakResidentNotes = resident;
+		if (unspawn > peakUnspawnNotes) peakUnspawnNotes = unspawn;
+	}
+
+	static function phaseLine():String
+	{
+		var frames:Float = Math.max(1, secFrames);
+		return ' 阶段ms(super=' + r1(phaseSum[0] / frames) + '/' + r1(phaseMax[0])
+			+ ',pre=' + r1(phaseSum[1] / frames) + '/' + r1(phaseMax[1])
+			+ ',chart=' + r1(phaseSum[2] / frames) + '/' + r1(phaseMax[2])
+			+ ',post=' + r1(phaseSum[3] / frames) + '/' + r1(phaseMax[3]) + ')';
+	}
+
+	static function noteCountLine():String
+		return ' 峰值音符=' + peakResidentNotes + ' 未生成=' + peakUnspawnNotes;
 
 	// ===== 事件打点: 高频事件不逐条刷日志 =====
 	// 实测曲3(重 mod)一首歌 1.4 万条事件("Camera Follow Pos" 每 ~21ms 一条), 逐条写会让日志涨到 1.5 万行/首,

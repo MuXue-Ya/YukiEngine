@@ -2300,9 +2300,12 @@ class PlayState extends MusicBeatState
 		if (__updScr0 > 0) backend.PerfProbe.addScriptMs(haxe.Timer.stamp() * 1000 - __updScr0);	// D2: 脚本回调耗时归因
 		#end
 
+		var __phaseSuper0:Float = backend.PerfProbe.enabled ? haxe.Timer.stamp() * 1000 : 0;
 		super.update(elapsed);
+		if (__phaseSuper0 > 0) backend.PerfProbe.addUpdatePhaseMs(0, haxe.Timer.stamp() * 1000 - __phaseSuper0);
 		splashBudget = SPLASH_FRAME_BUDGET;	// 每帧 splash 配额(Seiun SPLASH_FRAME_BUDGET)
 
+		var __phasePre0:Float = backend.PerfProbe.enabled ? haxe.Timer.stamp() * 1000 : 0;
 
 		// 评分弹出超时: 停手后淡出(连打时原地刷新; 暂停时 songPosition 冻结→弹出同步冻结)
 		if (popupActive && Conductor.songPosition >= popupExpireAt)
@@ -2477,6 +2480,8 @@ class PlayState extends MusicBeatState
 			refreshLaneTrigCaches();
 		}
 
+		if (__phasePre0 > 0) backend.PerfProbe.addUpdatePhaseMs(1, haxe.Timer.stamp() * 1000 - __phasePre0);
+		var __phaseChart0:Float = backend.PerfProbe.enabled ? haxe.Timer.stamp() * 1000 : 0;
 		// ===== 谱面窗口化(移植 Seiun 思路): 可见视野内才物化 + 超期行直接跳过 + 实例化/入组/存活上限 =====
 		// 长按链也受这里的每帧物化预算约束: 一行超长 hold 不会再一次性建几千个 Note
 		if (generatedMusic && (chartIdx < chartTimes.length || pendingHoldNote != null))
@@ -2590,6 +2595,9 @@ class PlayState extends MusicBeatState
 				__spawned++;
 			}
 		}
+		if (__phaseChart0 > 0) backend.PerfProbe.addUpdatePhaseMs(2, haxe.Timer.stamp() * 1000 - __phaseChart0);
+		if (backend.PerfProbe.enabled)
+			backend.PerfProbe.noteCounts(notes != null ? notes.length : 0, unspawnNotes != null ? unspawnNotes.length : 0);
 
 		// 异步判定基准: songPosition 本帧推进/软对齐完成后记一次引擎时刻, 并喂判定钟
 		if (ClientPrefs.data.asyncJudgement)
@@ -2601,6 +2609,7 @@ class PlayState extends MusicBeatState
 
 		if (generatedMusic)
 		{
+			var __phasePost0:Float = backend.PerfProbe.enabled ? haxe.Timer.stamp() * 1000 : 0;
 			if(!inCutscene)
 			{
 				if(!cpuControlled)
@@ -2674,6 +2683,7 @@ class PlayState extends MusicBeatState
 				if (_botPopupDirty) flushBotPopup();
 			}
 			checkEventNote();
+			if (__phasePost0 > 0) backend.PerfProbe.addUpdatePhaseMs(3, haxe.Timer.stamp() * 1000 - __phasePost0);
 		}
 
 		#if debug
