@@ -13,6 +13,8 @@ import lime.utils.AssetLibrary;
 import lime.utils.AssetManifest;
 
 import backend.StageData;
+import ui.md3.MD3Theme;
+import ui.md3.MD3Rounded;
 
 import haxe.io.Path;
 
@@ -50,25 +52,32 @@ class LoadingState extends MusicBeatState
 	var loadBarRect:FlxRect;
 	override function create()
 	{
-		background = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, 0xFFFFFFFF);
+		background = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, MD3Theme.surface);
 		add(background);
 		titleText = new FlxText(0, FlxG.height * 0.43, FlxG.width, '正在载入', 28);
-		titleText.setFormat(Paths.font('zhongwen.ttf'), 28, 0xFF202124, CENTER);
+		titleText.setFormat(Paths.font('zhongwen.ttf'), 28, MD3Theme.onSurface, CENTER);
 		add(titleText);
+
+		var ears:FlxSprite = new FlxSprite((FlxG.width - 64) / 2, titleText.y - 38);
+		ears.pixels = MD3Rounded.createCatEars(64, 28);
+		ears.color = MD3Theme.primary;
+		add(ears);
 		detailText = new FlxText(24, FlxG.height * 0.49, FlxG.width - 48, loadingDetail(), 15);
-		detailText.setFormat(Paths.font('zhongwen.ttf'), 15, 0xFF5F6368, CENTER);
+		detailText.setFormat(Paths.font('zhongwen.ttf'), 15, MD3Theme.onSurfaceVariant, CENTER);
 		add(detailText);
 		versionText = new FlxText(24, FlxG.height * 0.62, FlxG.width - 48, backend.YukiVersion.DISPLAY, 12);
-		versionText.setFormat(Paths.font('zhongwen.ttf'), 12, 0xFF5F6368, CENTER);
+		versionText.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant, CENTER);
 		add(versionText);
 		loadBarWidth = Math.max(1, Math.min(620, FlxG.width - 96));
 		var barX:Float = (FlxG.width - loadBarWidth) / 2;
 		var barY:Float = FlxG.height * 0.56;
 		loadTrack = new FlxSprite(barX, barY);
-		loadTrack.makeGraphic(Std.int(loadBarWidth), 12, 0xFFE5E7EB);
+		loadTrack.pixels = MD3Rounded.createBitmap(loadBarWidth, 12, 6);
+		loadTrack.color = MD3Theme.primaryContainer;
 		add(loadTrack);
 		loadBar = new FlxSprite(barX, barY);
-		loadBar.makeGraphic(Std.int(loadBarWidth), 12, 0xFF4285F4);
+		loadBar.pixels = MD3Rounded.createBitmap(loadBarWidth, 12, 6);
+		loadBar.color = MD3Theme.primary;
 		loadBarRect = FlxRect.get(0, 0, 0, 12);
 		loadBar.clipRect = loadBarRect;
 		add(loadBar);

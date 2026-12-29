@@ -206,5 +206,13 @@ class MD3Page
 		blobC.alpha = 0.35;
 		blobC.scrollFactor.set();
 		parent.add(blobC);
+
+		var ambPaw:FlxSprite = new FlxSprite(FlxG.width - 118, FlxG.height - 96);
+		ambPaw.pixels = MD3Rounded.createPawIcon(64);
+		ambPaw.color = MD3Theme.primaryContainer;
+		ambPaw.alpha = 0.85;
+		ambPaw.angle = -18;
+		ambPaw.scrollFactor.set();
+		parent.add(ambPaw);
 	}
 }

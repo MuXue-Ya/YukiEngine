@@ -87,10 +87,14 @@ class Prompt extends MusicBeatSubstate
 		panel.pixels = MD3Rounded.createBitmap(panelW, panelH, MD3Theme.CORNER_XL);
 		panel.color = MD3Theme.surfaceContainer;
 		addUi(panel);
+		var panelEars:FlxSprite = new FlxSprite(panelX + panelW / 2 - 26, panelY - 20);
+		panelEars.pixels = MD3Rounded.createCatEars(52, 22);
+		panelEars.color = MD3Theme.primary;
+		addUi(panelEars);
 
 		var marker:FlxSprite = new FlxSprite(panelX + 24, panelY + 22);
-		marker.pixels = MD3Rounded.createIconSparkle(28, 3);
-		marker.color = MD3Theme.secondary;
+		marker.pixels = MD3Rounded.createPawIcon(28);
+		marker.color = MD3Theme.primary;
 		addUi(marker);
 		var title:FlxText = new FlxText(panelX + 62, panelY + 21, panelW - 96, '请确认', MD3Theme.TYPE_TITLE);
 		title.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_TITLE, MD3Theme.onSurface);
