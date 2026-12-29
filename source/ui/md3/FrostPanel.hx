@@ -11,9 +11,9 @@ import backend.ClientPrefs;
 class FrostPanel
 {
 	/** 半透明卡片的基准 alpha(卡片本体的不透明度) */
-	public static inline var CARD_ALPHA:Float = 1.0;
+	public static inline var CARD_ALPHA:Float = 0.98;
 	/** 浅色页面的背景覆盖透明度。 */
-	public static inline var SHADE_ALPHA:Float = 1.0;
+	public static inline var SHADE_ALPHA:Float = 0.94;
 
 	/**
 	 * 生成毛玻璃卡片贴图:
@@ -35,7 +35,7 @@ class FrostPanel
 		var shape = new openfl.display.Shape();
 
 		// 底层保留少量透明度。
-		shape.graphics.beginFill(0xFFFFFF, 1.0);
+		shape.graphics.beginFill(0xFFFFFF, 0.96);
 		shape.graphics.drawRoundRect(0, 0, iw, ih, ir * 2, ir * 2);
 		shape.graphics.endFill();
 
@@ -72,6 +72,6 @@ class FrostPanel
 	/** 浅色表面覆盖背景对比，背景图保留轻微透出。 */
 	public static function shadeAlpha(base:Float = 0.65):Float
 	{
-		return Math.min(1, Math.max(base, ClientPrefs.data.frostUI ? SHADE_ALPHA : 1.0));
+		return Math.min(1, Math.max(base, ClientPrefs.data.frostUI ? SHADE_ALPHA : 0.98));
 	}
 }

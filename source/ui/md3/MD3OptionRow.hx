@@ -68,7 +68,7 @@ class MD3OptionRow
 		card.x = 40;
 		card.y = rowY - 14;
 		card.color = selected ? MD3Theme.primaryContainer : MD3Theme.surfaceContainer;
-		card.alpha = FrostPanel.cardAlpha(1.0) * rowAlpha;
+		card.alpha = FrostPanel.cardAlpha(selected ? 1 : 0.78) * rowAlpha;
 
 		if (toggle != null)
 		{

@@ -395,7 +395,7 @@ class CreditsState extends MusicBeatState
 			{
 				var targetCol:Int = sel ? MD3Theme.primaryContainer : MD3Theme.surfaceContainer;
 				cards[oi].color = FlxColor.interpolate(cards[oi].color, targetCol, 1 - Math.exp(-elapsed * 14));
-				cards[oi].alpha = (sel ? 1.0 : FrostPanel.cardAlpha(1.0)) * k;
+				cards[oi].alpha = (sel ? 1.0 : FrostPanel.cardAlpha(0.85)) * k;
 				nameTexts[oi].color = sel ? MD3Theme.onSurface : MD3Theme.onSurfaceVariant;
 				nameTexts[oi].alpha = (sel ? 1 : 0.85) * k;
 				subTexts[oi].alpha = (sel ? 0.85 : 0.5) * k;
@@ -440,7 +440,7 @@ class CreditsState extends MusicBeatState
 			if (panelK > 0.995) panelK = 1;
 			for (sp in panelSprites)
 				if (sp != null && sp != panelCard) sp.alpha = panelK;
-			panelCard.alpha = FrostPanel.cardAlpha(1.0) * panelK;
+			panelCard.alpha = FrostPanel.cardAlpha(0.9) * panelK;
 			panelDivider.alpha = 0.32 * panelK;
 		}
 		if (detK < 1)

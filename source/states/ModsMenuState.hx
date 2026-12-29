@@ -225,7 +225,7 @@ class ModsMenuState extends MusicBeatState
 		bgButtons = new FlxSprite(bgDescription.x, bgDescription.y + bgDescription.height - myHeight);
 		bgButtons.pixels = FrostPanel.skin(750, myHeight, 20);
 		bgButtons.color = MD3Theme.surfaceContainerHigh;
-		bgButtons.alpha = FrostPanel.cardAlpha(1.0);
+		bgButtons.alpha = FrostPanel.cardAlpha(0.95);
 		add(bgButtons);
 
 		var buttonsX = bgButtons.x + bgButtons.width - 392 - 14;

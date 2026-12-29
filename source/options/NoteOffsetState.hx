@@ -187,7 +187,7 @@ class NoteOffsetState extends MusicBeatState
 		headerCard = new FlxSprite(24, 12);
 		headerCard.pixels = FrostPanel.skin(FlxG.width - 48, 52, MD3Theme.CORNER_LG);
 		headerCard.color = MD3Theme.surfaceContainer;
-		headerCard.alpha = FrostPanel.cardAlpha(1.0);
+		headerCard.alpha = FrostPanel.cardAlpha(0.96);
 		headerCard.cameras = [camHUD];
 		add(headerCard);
 
@@ -214,7 +214,7 @@ class NoteOffsetState extends MusicBeatState
 		offsetPanel = new FlxSprite((FlxG.width - offsetPanelWidth) / 2, offsetY - 38);
 		offsetPanel.pixels = FrostPanel.skin(offsetPanelWidth, 54, MD3Theme.CORNER_MD);
 		offsetPanel.color = MD3Theme.surfaceBright;
-		offsetPanel.alpha = FrostPanel.cardAlpha(1.0);
+		offsetPanel.alpha = FrostPanel.cardAlpha(0.98);
 		offsetPanel.cameras = [camHUD];
 		add(offsetPanel);
 		offsetScaleText = new FlxText((FlxG.width - offsetTrackWidth - 32) / 2, offsetY - 26, offsetTrackWidth + 32, '', 14);

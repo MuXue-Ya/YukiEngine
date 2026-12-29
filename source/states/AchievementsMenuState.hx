@@ -360,7 +360,7 @@ class AchievementsMenuState extends MusicBeatState
 
 			var targetCol:Int = sel ? MD3Theme.primaryContainer : MD3Theme.surfaceContainer;
 			cards[i].color = FlxColor.interpolate(cards[i].color, targetCol, 1 - Math.exp(-elapsed * 14));
-			cards[i].alpha = (sel ? 1.0 : FrostPanel.cardAlpha(1.0)) * k;
+			cards[i].alpha = (sel ? 1.0 : FrostPanel.cardAlpha(0.85)) * k;
 			rowName[i].alpha = (sel ? 1 : 0.85) * k;
 			rowStatus[i].alpha = (sel ? 0.9 : 0.55) * k;
 			if (rowBar[i] != null) rowBar[i].alpha = (sel ? 1 : 0.45) * k;
@@ -398,7 +398,7 @@ class AchievementsMenuState extends MusicBeatState
 			if (panelK > 0.995) panelK = 1;
 			for (sp in panelSprites)
 				if (sp != null && sp != panelCard) sp.alpha = panelK;
-			panelCard.alpha = FrostPanel.cardAlpha(1.0) * panelK;
+			panelCard.alpha = FrostPanel.cardAlpha(0.9) * panelK;
 			panelDivider.alpha = 0.32 * panelK;
 		}
 		if (detK < 1)
