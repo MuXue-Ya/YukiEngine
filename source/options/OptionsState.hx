@@ -597,6 +597,10 @@ class OptionsState extends MusicBeatState
 			backend.PerfProbe.setEnabled(ClientPrefs.data.perfDiag);
 		};
 		ret.push(perfOpt);
+
+		var turboOpt:Option = new Option('Turbo 性能模式:', '启用密集谱面折叠、Botplay 批量结算和紧凑音符更新。\n开启后强制 Botplay，适合性能测试和自动游玩。下一首歌生效。', 'turboMode', 'bool');
+		turboOpt.onChange = function() ClientPrefs.saveSettings();
+		ret.push(turboOpt);
 		return ret;
 	}
 
