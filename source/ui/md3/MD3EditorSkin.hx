@@ -235,7 +235,7 @@ class MD3EditorSkin
 
 	static function styleButton(button:FlxButton):Void
 	{
-		var w:Int = Std.int(Math.max(80, button.width));
+		var w:Int = Std.int(Math.max(24, button.width));
 		var h:Int = Std.int(Math.max(26, button.height));
 		var r:Int = Std.int(Math.min(10, h / 2));
 		var bmp = new BitmapData(w, h * 3, true, 0x00000000);
