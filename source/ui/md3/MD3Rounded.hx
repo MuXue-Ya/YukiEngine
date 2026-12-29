@@ -329,6 +329,21 @@ class MD3Rounded
 		return bd;
 	}
 
+	/** FPS 显示: 显示器 */
+	public static function createIconMonitor(size:Int, thickness:Int):openfl.display.BitmapData
+	{
+		var bd = newIconCanvas(size);
+		var s = new openfl.display.Shape();
+		s.graphics.lineStyle(thickness, 0xFFFFFF, 1);
+		s.graphics.drawRoundRect(size * 0.12, size * 0.16, size * 0.76, size * 0.54, thickness * 2, thickness * 2);
+		s.graphics.moveTo(size * 0.5, size * 0.7);
+		s.graphics.lineTo(size * 0.5, size * 0.84);
+		s.graphics.moveTo(size * 0.3, size * 0.86);
+		s.graphics.lineTo(size * 0.7, size * 0.86);
+		bd.draw(s, null, null, null, null, true);
+		return bd;
+	}
+
 	/** 猫爪印(白色, 用 FlxSprite.color 染色) */
 	public static function createPawIcon(size:Int):openfl.display.BitmapData
 	{

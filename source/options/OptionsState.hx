@@ -41,7 +41,7 @@ class OptionsState extends MusicBeatState
 	public static var onPlayState:Bool = false;
 
 	// ===== 分类定义 =====
-	var inlineCats:Array<String> = ['视觉效果', '游戏玩法', '脚本功能', '图像设置', '其他'];
+	var inlineCats:Array<String> = ['视觉效果', 'FPS 专区', '游戏玩法', '脚本功能', '图像设置', '其他'];
 	var specialCats:Array<String> = ['音符颜色', '按键设置', '延迟与连击校准'];
 	var allCats:Array<String> = [];
 
@@ -145,6 +145,7 @@ class OptionsState extends MusicBeatState
 
 		// 构建3个内嵌分类的选项
 		optionsByCat.set('视觉效果', buildVisuals());
+		optionsByCat.set('FPS 专区', buildFPS());
 		optionsByCat.set('脚本功能', buildScriptFeatures());
 		optionsByCat.set('游戏玩法', buildGameplay());
 		optionsByCat.set('图像设置', buildGraphics());
@@ -361,11 +362,6 @@ class OptionsState extends MusicBeatState
 		option.scrollSpeed = 1.6; option.minValue = 0.0; option.maxValue = 1; option.changeValue = 0.1; option.decimals = 1;
 		addOption(option);
 
-		// P5: 官方 0.7.3 在 #if !mobile 里才有此项; 手机端 Main.fpsVar 同样存在, 补回开关
-		var option:Option = new Option('FPS 显示器', '关闭后隐藏FPS显示器。', 'showFPS', 'bool');
-		option.onChange = function() { if(Main.fpsVar != null) Main.fpsVar.visible = ClientPrefs.data.showFPS; };
-		addOption(option);
-
 		var option:Option = new Option('暂停界面音乐:', "暂停界面播放哪首音乐？", 'pauseMusic', 'string',
 			['None', 'Breakfast', 'Tea Time']);
 		addOption(option);
@@ -541,6 +537,86 @@ class OptionsState extends MusicBeatState
 	// ==================== 分类与重建 ====================
 
 	// ===== 脚本功能专区: 常用 modchart Lua 的原生化开关(设置后下一首歌生效) =====
+	// ===== FPS 专区 =====
+	function buildFPS():Array<Option>
+	{
+		var ret:Array<Option> = [];
+
+		var showOpt:Option = new Option('显示 FPS 面板', '关闭后隐藏整个 FPS 显示面板。', 'showFPS', 'bool');
+		showOpt.onChange = function() {
+			if (Main.fpsVar != null)
+			{
+				Main.fpsVar.visible = ClientPrefs.data.showFPS;
+				Main.fpsVar.applyPrefs();
+			}
+		};
+		ret.push(showOpt);
+
+		var rateOpt:Option = new Option('FPS 主数字', '显示当前帧率大字，低于目标帧率时会变色。', 'fpsShowRate', 'bool');
+		rateOpt.onChange = refreshFPS;
+		ret.push(rateOpt);
+
+		var frameOpt:Option = new Option('1%低与帧时间', '显示最差 1% 帧的平均帧率与平均帧时间(ms)。', 'fpsShowFrameTime', 'bool');
+		frameOpt.onChange = refreshFPS;
+		ret.push(frameOpt);
+
+		var memOpt:Option = new Option('内存与峰值', '显示当前内存占用与历史峰值。', 'fpsShowMemory', 'bool');
+		memOpt.onChange = refreshFPS;
+		ret.push(memOpt);
+
+		var gcOpt:Option = new Option('GC 内存', '显示垃圾回收堆内存占用。', 'fpsShowGC', 'bool');
+		gcOpt.onChange = refreshFPS;
+		ret.push(gcOpt);
+
+		var verOpt:Option = new Option('版本号', '显示引擎版本号。', 'fpsShowVersion', 'bool');
+		verOpt.onChange = refreshFPS;
+		ret.push(verOpt);
+
+		var pawOpt:Option = new Option('猫爪装饰', '显示背景卡片右上角的猫爪印（需开启背景框）。', 'fpsShowPaw', 'bool');
+		pawOpt.onChange = refreshFPS;
+		ret.push(pawOpt);
+
+		var bgOpt:Option = new Option('背景框', '开启显示圆角背景卡片；关闭后只显示悬浮文字。', 'fpsBackground', 'bool');
+		bgOpt.onChange = refreshFPS;
+		ret.push(bgOpt);
+
+		var opacityOpt:Option = new Option('面板透明度', '调整 FPS 面板整体透明度，数值越低越透明。', 'fpsOpacity', 'percent');
+		opacityOpt.minValue = 0.1;
+		opacityOpt.maxValue = 1.0;
+		opacityOpt.changeValue = 0.05;
+		opacityOpt.decimals = 2;
+		opacityOpt.onChange = refreshFPS;
+		ret.push(opacityOpt);
+
+		var posOpt:Option = new Option('显示位置', '选择 FPS 面板贴靠屏幕的位置。', 'fpsPosition', 'string',
+			['左上', '右上', '左下', '右下', '顶部居中', '底部居中']);
+		posOpt.onChange = refreshFPS;
+		ret.push(posOpt);
+
+		var offXOpt:Option = new Option('水平偏移', '在所选位置基础上左右微调，单位为游戏像素。', 'fpsOffsetX', 'int');
+		offXOpt.minValue = -400;
+		offXOpt.maxValue = 400;
+		offXOpt.changeValue = 10;
+		offXOpt.displayFormat = '%vpx';
+		offXOpt.onChange = refreshFPS;
+		ret.push(offXOpt);
+
+		var offYOpt:Option = new Option('垂直偏移', '在所选位置基础上上下微调，单位为游戏像素。', 'fpsOffsetY', 'int');
+		offYOpt.minValue = -300;
+		offYOpt.maxValue = 300;
+		offYOpt.changeValue = 10;
+		offYOpt.displayFormat = '%vpx';
+		offYOpt.onChange = refreshFPS;
+		ret.push(offYOpt);
+
+		return ret;
+	}
+
+	function refreshFPS():Void
+	{
+		if (Main.fpsVar != null) Main.fpsVar.applyPrefs();
+	}
+
 	function buildScriptFeatures():Array<Option>
 	{
 		var ret:Array<Option> = [];
@@ -629,6 +705,7 @@ class OptionsState extends MusicBeatState
 		return switch (cat)
 		{
 			case '视觉效果': MD3Rounded.createIconSparkle(20, 2);
+			case 'FPS 专区': MD3Rounded.createIconMonitor(20, 2);
 			case '游戏玩法': MD3Rounded.createIconNote(20, 2);
 			case '图像设置': MD3Rounded.createImageIcon(20, 2);
 			case '其他': MD3Rounded.createIconStar(20, 2);

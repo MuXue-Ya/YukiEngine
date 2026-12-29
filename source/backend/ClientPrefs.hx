@@ -13,6 +13,18 @@ import states.TitleState;
 	public var middleScroll:Bool = false;
 	public var opponentStrums:Bool = true;
 	public var showFPS:Bool = true;
+	// ===== FPS 面板(设置 → FPS 专区) =====
+	public var fpsShowRate:Bool = true;		// FPS 主数字
+	public var fpsShowFrameTime:Bool = true;	// 1%低 / 平均帧时间
+	public var fpsShowMemory:Bool = true;		// 内存 / 峰值
+	public var fpsShowGC:Bool = true;		// GC 堆占用
+	public var fpsShowVersion:Bool = true;		// 版本号
+	public var fpsShowPaw:Bool = true;		// 猫爪装饰
+	public var fpsBackground:Bool = true;		// 背景框
+	public var fpsOpacity:Float = 0.85;		// 整体透明度
+	public var fpsPosition:String = '左上';	// 左上/右上/左下/右下/顶部居中/底部居中
+	public var fpsOffsetX:Int = 0;			// 水平偏移(游戏像素)
+	public var fpsOffsetY:Int = 0;			// 垂直偏移(游戏像素)
 	public var frostUI:Bool = true;	// 毛玻璃界面: 菜单卡片半透明磨砂风, 关闭退回实色卡片
 	public var uiTheme:String = '猫爪软糖';	// 界面配色主题, 见 ui.md3.MD3Theme
 	public var compatMode:String = '自动';	// mod script compatibility: 自动 / 0.6.3 / 0.7.3 / 1.0.4
@@ -200,7 +212,10 @@ class ClientPrefs {
 				Reflect.setField(data, key, Reflect.field(FlxG.save.data, key));
 		
 		if(Main.fpsVar != null)
+		{
 			Main.fpsVar.visible = data.showFPS;
+			Main.fpsVar.applyPrefs();
+		}
 
 		// 恢复界面配色主题并升级旧存档主题名(任何界面创建 UI 前都会先走这里)
 		data.uiTheme = MD3Theme.normalizeName(data.uiTheme);

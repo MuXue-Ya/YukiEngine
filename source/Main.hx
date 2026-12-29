@@ -177,6 +177,7 @@ class Main extends Sprite
 		if (fpsVar != null)
 		{
 			fpsVar.visible = ClientPrefs.data.showFPS;
+			fpsVar.applyPrefs();
 		}
 
 		#if linux
