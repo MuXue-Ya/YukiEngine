@@ -252,7 +252,7 @@ class Note extends FlxSprite
 	public static function obtain(strumTime:Float, noteData:Int, ?prevNote:Note, ?sustainNote:Bool = false, ?inEditor:Bool = false, ?createdFrom:Dynamic = null):Note
 	{
 		#if cpp
-		var __h0:Float = backend.PerfProbe.heapMB();	// C: 分配归因
+		var __h0:Float = backend.PerfProbe.enabled ? backend.PerfProbe.heapMB() : 0;	// C: 分配归因(关闭诊断时不采样)
 		#end
 		var n:Note = null;
 		if (pool.length > 0) n = pool.pop();
@@ -267,7 +267,7 @@ class Note extends FlxSprite
 			n.initNote(strumTime, noteData, prevNote, sustainNote, inEditor, createdFrom);
 		}
 		#if cpp
-		backend.PerfProbe.addAlloc('音符', __h0);
+		if (backend.PerfProbe.enabled) backend.PerfProbe.addAlloc('音符', __h0);
 		#end
 		return n;
 	}
@@ -566,6 +566,26 @@ class Note extends FlxSprite
 		}
 		else skinPostfix = '';
 
+		if (!PlayState.isPixelStage)
+		{
+			var targetKey:String = skin + '::t' + (isSustainNote ? '::s' : '::n');
+			if (_animCacheKey == targetKey && frames != null)
+			{
+				// 同一首歌里皮肤/长按类型没变：池复用不需要再解析图集和重建动画，只恢复缩放/锚点
+				setGraphicSize(Std.int(width * 0.7));
+				updateHitbox();
+				if (!isSustainNote)
+				{
+					centerOffsets();
+					centerOrigin();
+				}
+				if (isSustainNote) scale.y = lastScaleY;
+				updateHitbox();
+				if (animName != null) animation.play(animName, true);
+				return;
+			}
+		}
+
 		if(PlayState.isPixelStage) {
 			_animCacheKey = skinPixel + skinPostfix + '::p' + (isSustainNote ? '::s' : '::n');
 			if(isSustainNote) {
@@ -615,11 +635,19 @@ class Note extends FlxSprite
 	function loadNoteAnims() {
 		if (isSustainNote)
 		{
-			addCachedAnimByPrefix('purpleholdend', 'pruple end hold', 24, true); // this fixes some retarded typo from the original note .FLA
-			addCachedAnimByPrefix(colArray[noteData] + 'holdend', colArray[noteData] + ' hold end', 24, true);
-			addCachedAnimByPrefix(colArray[noteData] + 'hold', colArray[noteData] + ' hold piece', 24, true);
+			addCachedAnimByPrefix('purpleholdend', 'pruple end hold', 24, true); // this fixes some retarded typo in the original note .FLA
+			for (col in colArray)
+			{
+				addCachedAnimByPrefix(col + 'holdend', col + ' hold end', 24, true);
+				addCachedAnimByPrefix(col + 'hold', col + ' hold piece', 24, true);
+			}
 		}
-		else addCachedAnimByPrefix(colArray[noteData] + 'Scroll', colArray[noteData] + '0', 30, true);
+		else
+		{
+			// 一次加载四种颜色，池复用到别的轨道时不必整张图集/动画重载
+			for (col in colArray)
+				addCachedAnimByPrefix(col + 'Scroll', col + '0', 30, true);
+		}
 
 		setGraphicSize(Std.int(width * 0.7));
 		updateHitbox();
