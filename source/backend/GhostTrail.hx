@@ -35,10 +35,9 @@ class GhostTrail
 		return ClientPrefs.data.scriptFeaturesGhostTrail;
 	}
 
-	// Lua 的 bfRows/gfRows/ddRows 等价物: key = 角色实例, 内层 key = strumTime,
-	// value = [frameName, offsetX, offsetY]; rowTimes 记录写入时刻, 等价 runTimer 清键。
-	static var rows:Map<Character, Map<Float, Array<Dynamic>>> = new Map();
-	static var rowTimes:Map<Character, Map<Float, Int>> = new Map();
+	// Lua 的 bfRows/gfRows/ddRows 等价物: key = 角色名 + strumTime (原版 `boyfriendName..strumTime`),
+	// value = [frameName, offsetX, offsetY, 记录时刻]; 记录时刻 + TTL 等价 runTimer 清键。
+	static var rows:Map<String, Array<Dynamic>> = new Map();
 	static inline var ROW_TTL_MS:Int = 1000;	// 原版 runTimer 默认 1 秒后清键
 
 	/** 玩家命中(boyfriend) */
@@ -66,13 +65,12 @@ class GhostTrail
 		// 第二颗音符(双押/和弦)命中时 rows[key] 才有值, 才出残影; 单击不出。
 		// runTimer 约 1 秒后清除该键, 这里用记录时刻 + TTL 等价。
 		var now:Int = FlxG.game.ticks;
-		var charRows:Map<Float, Array<Dynamic>> = rows.get(char);
-		if (charRows != null)
+		var rowKey:String = char.curCharacter + '|' + strumTime;
+		var prev:Array<Dynamic> = rows.get(rowKey);
+		if (prev != null)
 		{
-			var prev:Array<Dynamic> = charRows.get(strumTime);
-			var times:Map<Float, Int> = rowTimes.get(char);
-			var recorded:Null<Int> = (times != null) ? times.get(strumTime) : null;
-			if (prev != null && recorded != null && now - recorded < ROW_TTL_MS)
+			var recorded:Int = Std.int(prev[3]);
+			if (now - recorded < ROW_TTL_MS)
 				spawnGhost(char, prev, groupKey);
 		}
 
@@ -80,11 +78,7 @@ class GhostTrail
 		var frameName:String = currentFrameName(char);
 		if (frameName == null) return;
 		if (frameName.length > 3) frameName = frameName.substr(0, frameName.length - 3);
-		if (charRows == null) { charRows = new Map(); rows.set(char, charRows); }
-		charRows.set(strumTime, [frameName, char.offset.x, char.offset.y]);
-		var times:Map<Float, Int> = rowTimes.get(char);
-		if (times == null) { times = new Map(); rowTimes.set(char, times); }
-		times.set(strumTime, now);
+		rows.set(rowKey, [frameName, char.offset.x, char.offset.y, now]);
 	}
 
 	static function currentFrameName(char:Character):String
@@ -138,7 +132,6 @@ class GhostTrail
 	public static function reset():Void
 	{
 		rows.clear();
-		rowTimes.clear();
 		for (g in pool) g.realDestroy();
 		pool.resize(0);
 	}
