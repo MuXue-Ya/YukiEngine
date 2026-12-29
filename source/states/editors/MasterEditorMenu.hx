@@ -9,6 +9,7 @@ import states.FreeplayState;
 import ui.md3.MD3Theme;
 import ui.md3.MD3Page;
 import ui.md3.MD3Rounded;
+import mobile.backend.utils.TouchMenuUtil;
 
 class MasterEditorMenu extends MusicBeatState
 {
@@ -29,7 +30,11 @@ class MasterEditorMenu extends MusicBeatState
 
 	private var curSelected = 0;
 	private var curDirectory = 0;
+	private var switching:Bool = false;
 	private var directoryTxt:FlxText;
+	#if MODS_ALLOWED
+	var directoryBG:FlxSprite;
+	#end
 
 	override function create()
 	{
@@ -65,13 +70,13 @@ class MasterEditorMenu extends MusicBeatState
 		add(grpTexts);
 		
 		#if MODS_ALLOWED
-		var textBG:FlxSprite = new FlxSprite(36, FlxG.height - 54);
-		textBG.pixels = MD3Rounded.createBitmap(FlxG.width - 72, 42, MD3Theme.CORNER_MD);
-		textBG.color = MD3Theme.primaryContainer;
-		textBG.alpha = 0.96;
-		add(textBG);
+		directoryBG = new FlxSprite(36, FlxG.height - 54);
+		directoryBG.pixels = MD3Rounded.createBitmap(FlxG.width - 72, 42, MD3Theme.CORNER_MD);
+		directoryBG.color = MD3Theme.primaryContainer;
+		directoryBG.alpha = 0.96;
+		add(directoryBG);
 
-		directoryTxt = new FlxText(textBG.x, textBG.y + 4, FlxG.width, '', 32);
+		directoryTxt = new FlxText(directoryBG.x, directoryBG.y + 4, FlxG.width, '', 32);
 		directoryTxt.setFormat(Paths.font("zhongwen.ttf"), 18, MD3Theme.onPrimaryContainer, CENTER);
 		directoryTxt.scrollFactor.set();
 		add(directoryTxt);
@@ -87,10 +92,6 @@ class MasterEditorMenu extends MusicBeatState
 		#end
 		changeSelection();
 		
-		#if mobile
-		addVirtualPad('LEFT_FULL', 'A_B');
-		#end
-
 		FlxG.mouse.visible = true;
 		super.create();
 	}
@@ -127,6 +128,7 @@ class MasterEditorMenu extends MusicBeatState
 		}
 
 		var clickAccept:Bool = false;
+		#if !mobile
 		for (i in 0...optionCards.length)
 		{
 			if (FlxG.mouse.overlaps(optionCards[i]))
@@ -139,26 +141,32 @@ class MasterEditorMenu extends MusicBeatState
 				}
 			}
 		}
+		#else
+		for (touch in FlxG.touches.list)
+		{
+			if (!touch.justPressed) continue;
+			if (headerBack != null && touch.x >= headerBack.x && touch.x <= headerBack.x + headerBack.width
+				&& touch.y >= headerBack.y && touch.y <= headerBack.y + headerBack.height)
+			{
+				MusicBeatState.switchState(new MainMenuState());
+				return;
+			}
+			#if MODS_ALLOWED
+			if (directoryBG != null && touch.x >= directoryBG.x && touch.x <= directoryBG.x + directoryBG.width
+				&& touch.y >= directoryBG.y && touch.y <= directoryBG.y + directoryBG.height)
+			{
+				changeDirectory(touch.x < FlxG.width * 0.5 ? -1 : 1);
+			}
+			#end
+		}
+		TouchMenuUtil.update(optionCards, curSelected,
+			function(d:Int) changeSelection(d),
+			function(i:Int) { if (i != curSelected) changeSelection(i - curSelected); acceptCurrent(); },
+			acceptCurrent);
+		#end
 		if (controls.ACCEPT || clickAccept)
 		{
-			switch(options[curSelected]) {
-				case 'Chart Editor'://felt it would be cool maybe
-					LoadingState.loadAndSwitchState(new ChartingState(), false);
-				case 'Character Editor':
-					LoadingState.loadAndSwitchState(new CharacterEditorState(Character.DEFAULT_CHARACTER, false));
-				case 'Week Editor':
-					MusicBeatState.switchState(new WeekEditorState());
-				case 'Menu Character Editor':
-					MusicBeatState.switchState(new MenuCharacterEditorState());
-				case 'Dialogue Editor':
-					LoadingState.loadAndSwitchState(new DialogueEditorState(), false);
-				case 'Dialogue Portrait Editor':
-					LoadingState.loadAndSwitchState(new DialogueCharacterEditorState(), false);
-				case 'Note Splash Debug':
-					MusicBeatState.switchState(new NoteSplashDebugState());
-			}
-			FlxG.sound.music.volume = 0;
-			FreeplayState.destroyFreeplayVocals();
+			acceptCurrent();
 		}
 		
 		for (i in 0...optionCards.length)
@@ -167,6 +175,30 @@ class MasterEditorMenu extends MusicBeatState
 			grpTexts.members[i].color = i == curSelected ? MD3Theme.onPrimaryContainer : MD3Theme.onSurface;
 		}
 		super.update(elapsed);
+	}
+
+	function acceptCurrent():Void
+	{
+		if (switching) return;
+		switching = true;
+		switch(options[curSelected]) {
+			case 'Chart Editor'://felt it would be cool maybe
+				LoadingState.loadAndSwitchState(new ChartingState(), false);
+			case 'Character Editor':
+				LoadingState.loadAndSwitchState(new CharacterEditorState(Character.DEFAULT_CHARACTER, false));
+			case 'Week Editor':
+				MusicBeatState.switchState(new WeekEditorState());
+			case 'Menu Character Editor':
+				MusicBeatState.switchState(new MenuCharacterEditorState());
+			case 'Dialogue Editor':
+				LoadingState.loadAndSwitchState(new DialogueEditorState(), false);
+			case 'Dialogue Portrait Editor':
+				LoadingState.loadAndSwitchState(new DialogueCharacterEditorState(), false);
+			case 'Note Splash Debug':
+				MusicBeatState.switchState(new NoteSplashDebugState());
+		}
+		FlxG.sound.music.volume = 0;
+		FreeplayState.destroyFreeplayVocals();
 	}
 
 	function changeSelection(change:Int = 0)
