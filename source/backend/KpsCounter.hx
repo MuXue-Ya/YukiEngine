@@ -24,6 +24,7 @@ class KpsCounter extends FlxSpriteGroup
 	static inline var TRAIL_W:Int = 18;
 	static inline var TRAIL_SPEED:Float = 120;
 	static inline var TRAIL_FADE:Float = 0.4;
+	static inline var TRAIL_ALPHA:Float = 0.55;
 	static inline var MAX_TRAILS:Int = 8;
 	static var LABELS:Array<String> = ['A', 'S', 'W', 'D'];
 	static inline var PINK:Int = 0xFFFF7AB8;
@@ -78,13 +79,13 @@ class KpsCounter extends FlxSpriteGroup
 		var edge:FlxSprite = new FlxSprite();
 		edge.pixels = MD3Rounded.createBitmap(WIDTH, HEIGHT, 18);
 		edge.color = 0xFF3A3A3A;
-		edge.alpha = 0.6;
+		edge.alpha = 0.8;
 		add(edge);
 
 		var panel:FlxSprite = new FlxSprite(1, 1);
 		panel.pixels = MD3Rounded.createBitmap(WIDTH - 2, HEIGHT - 2, 17);
 		panel.color = 0xFF000000;
-		panel.alpha = 0.45;
+		panel.alpha = 0.6;
 		add(panel);
 
 		trailLayer = new FlxSpriteGroup();
@@ -97,13 +98,13 @@ class KpsCounter extends FlxSpriteGroup
 			var shadow:FlxSprite = new FlxSprite(left, KEY_TOP + KEY_SHADOW);
 			shadow.pixels = MD3Rounded.createBitmap(KEY_W, KEY_H, 12);
 			shadow.color = 0xFF000000;
-			shadow.alpha = 0.45;
+			shadow.alpha = 0.6;
 			add(shadow);
 
 			var card:FlxSprite = new FlxSprite(left, KEY_TOP);
 			card.pixels = MD3Rounded.createBitmap(KEY_W, KEY_H, 12);
 			card.color = solidColor(KEY_IDLE);
-			card.alpha = 0.8;
+			card.alpha = 0.92;
 			add(card);
 			keyBgs.push(card);
 
@@ -126,7 +127,7 @@ class KpsCounter extends FlxSpriteGroup
 		var kpsBg:FlxSprite = new FlxSprite(PADDING, STATS_TOP);
 		kpsBg.pixels = MD3Rounded.createBitmap(statsWidth, STATS_H, 12);
 		kpsBg.color = solidColor(TILE_BG);
-		kpsBg.alpha = 0.65;
+		kpsBg.alpha = 0.82;
 		add(kpsBg);
 
 		var kpsLabel:FlxText = new FlxText(PADDING + 12, STATS_TOP + 4, statsWidth - 24, 'KPS', 10);
@@ -142,7 +143,7 @@ class KpsCounter extends FlxSpriteGroup
 		var totalBg:FlxSprite = new FlxSprite(statsX2, STATS_TOP);
 		totalBg.pixels = MD3Rounded.createBitmap(statsWidth, STATS_H, 12);
 		totalBg.color = solidColor(TILE_BG);
-		totalBg.alpha = 0.65;
+		totalBg.alpha = 0.82;
 		add(totalBg);
 
 		var totalLabel:FlxText = new FlxText(statsX2 + 12, STATS_TOP + 4, statsWidth - 24, '总按键', 10);
@@ -216,7 +217,7 @@ class KpsCounter extends FlxSpriteGroup
 		var trail:FlxSprite = new FlxSprite(PADDING + lane * (KEY_W + KEY_GAP) + (KEY_W - TRAIL_W) * 0.5, KEY_TOP + KEY_H);
 		trail.pixels = MD3Rounded.createBitmap(TRAIL_W, 8, TRAIL_W * 0.5);
 		trail.color = solidColor(PINK);
-		trail.alpha = 0.9;
+		trail.alpha = TRAIL_ALPHA;
 		trailLayer.add(trail);
 		laneTrails.push(trail);
 		return trail;
@@ -286,7 +287,7 @@ class KpsCounter extends FlxSpriteGroup
 				{
 					fadeRemaining.set(trail, remaining);
 					if (trail != active) trail.y -= elapsed * TRAIL_SPEED;
-					trail.alpha = 0.9 * remaining / TRAIL_FADE;
+					trail.alpha = TRAIL_ALPHA * remaining / TRAIL_FADE;
 				}
 			}
 
