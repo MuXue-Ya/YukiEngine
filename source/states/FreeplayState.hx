@@ -137,6 +137,7 @@ class FreeplayState extends MusicBeatState
 			if(weekIsLocked(WeekData.weeksList[i])) continue;
 
 			var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
+			if (leWeek == null) continue;
 			var leSongs:Array<String> = [];
 			var leChars:Array<String> = [];
 
@@ -158,6 +159,15 @@ class FreeplayState extends MusicBeatState
 			}
 		}
 		Mods.loadTopMod();
+
+		// 没有可用歌曲直接回主菜单，避免 songs[curSelected] 空引用
+		if (songs.length == 0)
+		{
+			FlxG.switchState(new MainMenuState());
+			return;
+		}
+		// curSelected 是跨次进入保留的静态字段，mod/周目变化后可能越界，先校正再建详情面板
+		if (curSelected < 0 || curSelected >= songs.length) curSelected = 0;
 
 		// ===== 背景 + 罩层 =====
 		var __bgG = Paths.menuBackground();
@@ -428,7 +438,8 @@ class FreeplayState extends MusicBeatState
 
 	function weekIsLocked(name:String):Bool {
 		var leWeek:WeekData = WeekData.weeksLoaded.get(name);
-		return (!leWeek.startUnlocked && leWeek.weekBefore.length > 0 && (!StoryMenuState.weekCompleted.exists(leWeek.weekBefore) || !StoryMenuState.weekCompleted.get(leWeek.weekBefore)));
+		if (leWeek == null) return true;
+		return (!leWeek.startUnlocked && leWeek.weekBefore != null && leWeek.weekBefore.length > 0 && (!StoryMenuState.weekCompleted.exists(leWeek.weekBefore) || !StoryMenuState.weekCompleted.get(leWeek.weekBefore)));
 	}
 
 	// ===== 触控按钮(mobile) =====
@@ -618,6 +629,8 @@ class FreeplayState extends MusicBeatState
 		if (player.playingMusic)
 			return;
 
+		if (Difficulty.list == null || Difficulty.list.length == 0) Difficulty.resetList();
+
 		curDifficulty += change;
 
 		if (curDifficulty < 0)
@@ -630,8 +643,10 @@ class FreeplayState extends MusicBeatState
 		intendedRating = Highscore.getRating(songs[curSelected].songName, curDifficulty);
 		#end
 
-		lastDifficultyName = Difficulty.getString(curDifficulty);
-		diffNameText.text = Difficulty.getString(curDifficulty).toUpperCase();
+		var diffName:String = Difficulty.getString(curDifficulty);
+		if (diffName == null) diffName = Difficulty.getDefault();
+		lastDifficultyName = diffName;
+		diffNameText.text = diffName.toUpperCase();
 
 		refreshDetail();
 		refreshRowScores();

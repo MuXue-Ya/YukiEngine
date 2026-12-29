@@ -31,10 +31,14 @@ class MD3EditorSkin
 		var w:Float = menu.width;
 		var h:Float = menu.getBack().height;
 		var r:Int = Std.int(Math.min(MD3Theme.CORNER_MD, Math.min(w, h) / 2));
-		var skin = new FlxUI9SliceSprite(0, 0, MD3Rounded.createBitmap(w, h, r), new Rectangle(0, 0, w, h), [r, r, Std.int(w) - r, Std.int(h) - r]);
+		var skinId:String = 'md3_editor_bg_' + Std.int(w) + 'x' + Std.int(h) + '_' + r;
+		var skin = new FlxUI9SliceSprite(0, 0, MD3Rounded.createBitmap(w, h, r), new Rectangle(0, 0, w, h), [r, r, Std.int(w) - r, Std.int(h) - r],
+			FlxUI9SliceSprite.TILE_NONE, false, skinId);
 		skin.color = MD3Theme.surfaceContainer;
 		menu.replaceBack(skin);
-		menu.getBack().alpha = FrostPanel.cardAlpha(0.98);
+		// FlxUITabMenu.replaceBack 只替换 members，不同步私有 _back；之后 stackTabs 会把已销毁的旧背景重新加回成员并触发空帧崩溃
+		@:privateAccess menu._back = skin;
+		skin.alpha = FrostPanel.cardAlpha(0.98);
 
 		for (i in 0...menu.numTabs)
 		{
