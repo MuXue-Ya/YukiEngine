@@ -356,7 +356,7 @@ class PlayState extends MusicBeatState
 	var opponentModeHasOpponentNotes:Bool = true;
 
 	inline function controlledCharacter():Character
-		return ClientPrefs.data.scriptFeaturesOpponentMode ? dad : boyfriend;
+		return backend.OpponentModeLogic.controlledNoteActorIsBoyfriend(ClientPrefs.data.scriptFeaturesOpponentMode) ? boyfriend : dad;
 
 	public inline function gameOverSourceCharacter():Character
 		return controlledCharacter();
@@ -4459,7 +4459,7 @@ class PlayState extends MusicBeatState
 		RecalculateRating(true);
 
 		// The note owner determines which character reacts to a miss.
-		var missBoyfriendSide:Bool = note == null ? !ClientPrefs.data.scriptFeaturesOpponentMode
+		var missBoyfriendSide:Bool = note == null ? ClientPrefs.data.scriptFeaturesOpponentMode
 			: backend.OpponentModeLogic.noteVocalIsBoyfriend(note.mustPress, ClientPrefs.data.scriptFeaturesOpponentMode);
 		var char:Character = missBoyfriendSide ? boyfriend : dad;
 		if((note != null && note.gfNote) || (SONG.notes[curSection] != null && SONG.notes[curSection].gfSection)) char = gf;
