@@ -21,6 +21,7 @@ import ui.md3.FrostPanel;
 
 import flixel.input.touch.FlxTouch;
 import flixel.math.FlxMath;
+import openfl.utils.AssetType;
 
 /**
  * 自由游戏 (MD3):
@@ -50,6 +51,11 @@ class FreeplayState extends MusicBeatState
 	var cards:Array<FlxSprite> = [];
 	var nameTexts:Array<FlxText> = [];
 	var bestTexts:Array<FlxText> = [];
+	var rowSubTexts:Array<FlxText> = [];
+	var rowAccTexts:Array<FlxText> = [];
+	var rowIconBases:Array<FlxSprite> = [];
+	var rowIconPlates:Array<FlxSprite> = [];
+	var rowIconSprites:Array<FlxSprite> = [];
 	var _lastVisibles:Array<Int> = [];
 
 	// 详情面板
@@ -69,6 +75,10 @@ class FreeplayState extends MusicBeatState
 	var playBtn:FlxSprite;
 	var panelCard:FlxSprite;
 	var listenText:FlxText;
+	var detailIconBase:FlxSprite;
+	var detailIconPlate:FlxSprite;
+	var detailIcon:FlxSprite;
+	var detailIconLabel:FlxText;
 
 	var changersText:FlxText;
 	var changersBtn:FlxSprite;
@@ -156,6 +166,7 @@ class FreeplayState extends MusicBeatState
 					colors = [146, 113, 253];
 				}
 				addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
+				songs[songs.length - 1].weekName = leWeek.weekName;
 			}
 		}
 		Mods.loadTopMod();
@@ -236,18 +247,54 @@ class FreeplayState extends MusicBeatState
 			add(bar);
 			rowBar.push(bar);
 
-			var nameT:FlxText = new FlxText(listX + 34, cy + 15, 0, songs[i].songName, 20);
+			// 歌曲图标: 浅色圆角贴纸徽章(外框周色/选中主色 + 浅色内板 + 角色图)
+			var iconBase:FlxSprite = new FlxSprite(listX + 24, cy + 6);
+			iconBase.pixels = MD3Rounded.createBitmap(46, 46, 13);
+			iconBase.color = (i == curSelected) ? MD3Theme.primary : songs[i].color;
+			iconBase.visible = iconBase.active = false;
+			add(iconBase);
+			rowIconBases.push(iconBase);
+
+			var iconPlate:FlxSprite = new FlxSprite(iconBase.x + 3, iconBase.y + 3);
+			iconPlate.pixels = MD3Rounded.createBitmap(40, 40, 10);
+			iconPlate.color = pastelColor(songs[i].color);
+			iconPlate.visible = iconPlate.active = false;
+			add(iconPlate);
+			rowIconPlates.push(iconPlate);
+
+			var iconSpr:FlxSprite = new FlxSprite();
+			applyIconGraphic(iconSpr, songs[i].songCharacter, 42);
+			iconSpr.x = iconBase.x + (46 - iconSpr.width) / 2;
+			iconSpr.y = iconBase.y + (46 - iconSpr.height) / 2;
+			iconSpr.visible = iconSpr.active = false;
+			add(iconSpr);
+			rowIconSprites.push(iconSpr);
+
+			var nameT:FlxText = new FlxText(listX + 82, cy + 7, 0, songs[i].songName, 20);
 			nameT.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurface);
-			nameT.scale.set(Math.min(1, 520 / Math.max(1, nameT.width)), 1);	// 超宽歌名压缩(原版行为)
+			nameT.scale.set(Math.min(1, 440 / Math.max(1, nameT.width)), 1);	// 超宽歌名压缩
 			nameT.visible = nameT.active = false;
 			add(nameT);
 			nameTexts.push(nameT);
 
-			var bestT:FlxText = new FlxText(listX + rowW - 174, cy + 21, 150, '', 14);
-			bestT.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSurfaceVariant, RIGHT);
+			var subT:FlxText = new FlxText(listX + 82, cy + 31, 0, songSubtitle(songs[i]), 11);
+			subT.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant);
+			subT.scale.set(Math.min(1, 380 / Math.max(1, subT.width)), 1);
+			subT.visible = subT.active = false;
+			add(subT);
+			rowSubTexts.push(subT);
+
+			var bestT:FlxText = new FlxText(listX + rowW - 180, cy + 9, 164, '', 13);
+			bestT.setFormat(Paths.font('zhongwen.ttf'), 13, MD3Theme.onSurfaceVariant, RIGHT);
 			bestT.visible = bestT.active = false;
 			add(bestT);
 			bestTexts.push(bestT);
+
+			var accT:FlxText = new FlxText(listX + rowW - 180, cy + 30, 164, '', 11);
+			accT.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant, RIGHT);
+			accT.visible = accT.active = false;
+			add(accT);
+			rowAccTexts.push(accT);
 		}
 		WeekData.setDirectoryFromWeek();
 
@@ -259,46 +306,71 @@ class FreeplayState extends MusicBeatState
 		add(panelCard);
 		panelSprites.push(panelCard);
 
-		songNameText = new FlxText(panelX + 16, panelY + 26, panelW - 32, songs[curSelected].songName, 26);
-		songNameText.setFormat(Paths.font('zhongwen.ttf'), 26, MD3Theme.onSurface, CENTER);
+		// 当前歌曲大图标(贴纸徽章)
+		detailIconBase = new FlxSprite(panelX + 24, panelY + 20);
+		detailIconBase.pixels = MD3Rounded.createBitmap(64, 64, 18);
+		detailIconBase.color = MD3Theme.primary;
+		add(detailIconBase);
+		panelSprites.push(detailIconBase);
+
+		detailIconPlate = new FlxSprite(detailIconBase.x + 4, detailIconBase.y + 4);
+		detailIconPlate.pixels = MD3Rounded.createBitmap(56, 56, 14);
+		detailIconPlate.color = pastelColor(songs[curSelected].color);
+		add(detailIconPlate);
+		panelSprites.push(detailIconPlate);
+
+		detailIcon = new FlxSprite();
+		applyIconGraphic(detailIcon, songs[curSelected].songCharacter, 58);
+		detailIcon.x = detailIconBase.x + (detailIconBase.width - detailIcon.width) / 2;
+		detailIcon.y = detailIconBase.y + (detailIconBase.height - detailIcon.height) / 2;
+		add(detailIcon);
+		panelSprites.push(detailIcon);
+
+		detailIconLabel = new FlxText(panelX + 96, panelY + 22, panelW - 120, '正在选中', 11);
+		detailIconLabel.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant, LEFT);
+		add(detailIconLabel);
+		panelExtras.push(detailIconLabel);
+
+		songNameText = new FlxText(panelX + 96, panelY + 40, panelW - 120, songs[curSelected].songName, 28);
+		songNameText.setFormat(Paths.font('zhongwen.ttf'), 28, MD3Theme.onSurface, LEFT);
 		add(songNameText);
 
-		charNameText = new FlxText(panelX + 16, panelY + 64, panelW - 32, songs[curSelected].songCharacter, 13);
-		charNameText.setFormat(Paths.font('zhongwen.ttf'), 13, MD3Theme.onSurfaceVariant, CENTER);
+		charNameText = new FlxText(panelX + 98, panelY + 80, panelW - 122, '', 12);
+		charNameText.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant, LEFT);
 		add(charNameText);
 
-		panelDivider = new FlxSprite(panelX + 26, panelY + 92).makeGraphic(Std.int(panelW - 52), 1, MD3Theme.outline);
+		panelDivider = new FlxSprite(panelX + 26, panelY + 112).makeGraphic(Std.int(panelW - 52), 1, MD3Theme.outline);
 		panelDivider.alpha = 0.32;
 		add(panelDivider);
 
-		var diffLabel:FlxText = new FlxText(panelX + 16, panelY + 102, panelW - 32, '难度', MD3Theme.TYPE_LABEL);
-		diffLabel.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, CENTER);
+		var diffLabel:FlxText = new FlxText(panelX + 24, panelY + 124, panelW - 48, '难度', MD3Theme.TYPE_LABEL);
+		diffLabel.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, LEFT);
 		add(diffLabel);
 		panelExtras.push(diffLabel);
 
 		// 难度分段控件: 一条胶囊底 + 左右箭头 + 中间难度名
-		diffChip = new FlxSprite(panelX + 40, panelY + 122);
+		diffChip = new FlxSprite(panelX + 40, panelY + 146);
 		diffChip.pixels = FrostPanel.skin(panelW - 80, 52, 18);
 		diffChip.color = MD3Theme.surfaceContainerHigh;
 		add(diffChip);
 		panelSprites.push(diffChip);
 
 		// 箭头用透明热区(有尺寸可点, 不画东西), 视觉由文本箭头承担
-		diffLBtn = new FlxSprite(panelX + 40, panelY + 122).makeGraphic(52, 52, 0x00000000);
+		diffLBtn = new FlxSprite(panelX + 40, panelY + 146).makeGraphic(52, 52, 0x00000000);
 		add(diffLBtn);
-		diffRBtn = new FlxSprite(panelX + panelW - 92, panelY + 122).makeGraphic(52, 52, 0x00000000);
+		diffRBtn = new FlxSprite(panelX + panelW - 92, panelY + 146).makeGraphic(52, 52, 0x00000000);
 		add(diffRBtn);
 
-		var diffLText:FlxText = new FlxText(panelX + 40, panelY + 138, 52, '<', 20);
+		var diffLText:FlxText = new FlxText(panelX + 40, panelY + 162, 52, '<', 20);
 		diffLText.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurfaceVariant, CENTER);
 		add(diffLText);
 		panelExtras.push(diffLText);
-		var diffRText:FlxText = new FlxText(panelX + panelW - 92, panelY + 138, 52, '>', 20);
+		var diffRText:FlxText = new FlxText(panelX + panelW - 92, panelY + 162, 52, '>', 20);
 		diffRText.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurfaceVariant, CENTER);
 		add(diffRText);
 		panelExtras.push(diffRText);
 
-		diffNameText = new FlxText(panelX + 96, panelY + 138, panelW - 192, '', 20);
+		diffNameText = new FlxText(panelX + 96, panelY + 162, panelW - 192, '', 20);
 		diffNameText.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurface, CENTER);
 		add(diffNameText);
 
@@ -307,38 +379,38 @@ class FreeplayState extends MusicBeatState
 		var statBestX:Float = panelX + 16;
 		var statAccX:Float = panelX + 16 + statW + 12;
 
-		statBestCard = new FlxSprite(statBestX, panelY + 186);
+		statBestCard = new FlxSprite(statBestX, panelY + 210);
 		statBestCard.pixels = FrostPanel.skin(statW, 98, 16);
 		statBestCard.color = MD3Theme.surfaceContainerHigh;
 		add(statBestCard);
 		panelSprites.push(statBestCard);
 
-		var bestLabel:FlxText = new FlxText(statBestX, panelY + 198, statW, '最佳成绩', MD3Theme.TYPE_LABEL);
+		var bestLabel:FlxText = new FlxText(statBestX, panelY + 222, statW, '最佳成绩', MD3Theme.TYPE_LABEL);
 		bestLabel.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, CENTER);
 		add(bestLabel);
 		panelExtras.push(bestLabel);
 
-		bestValueText = new FlxText(statBestX, panelY + 220, statW, '0', 30);
+		bestValueText = new FlxText(statBestX, panelY + 244, statW, '0', 30);
 		bestValueText.setFormat(Paths.font('zhongwen.ttf'), 30, MD3Theme.onSurface, CENTER);
 		add(bestValueText);
 
-		statAccCard = new FlxSprite(statAccX, panelY + 186);
+		statAccCard = new FlxSprite(statAccX, panelY + 210);
 		statAccCard.pixels = FrostPanel.skin(statW, 98, 16);
 		statAccCard.color = MD3Theme.surfaceContainerHigh;
 		add(statAccCard);
 		panelSprites.push(statAccCard);
 
-		var accLabel:FlxText = new FlxText(statAccX, panelY + 198, statW, '准确率', MD3Theme.TYPE_LABEL);
+		var accLabel:FlxText = new FlxText(statAccX, panelY + 222, statW, '准确率', MD3Theme.TYPE_LABEL);
 		accLabel.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_LABEL, MD3Theme.onSurfaceVariant, CENTER);
 		add(accLabel);
 		panelExtras.push(accLabel);
 
-		ratingText = new FlxText(statAccX, panelY + 226, statW, '0.00%', 24);
+		ratingText = new FlxText(statAccX, panelY + 250, statW, '0.00%', 24);
 		ratingText.setFormat(Paths.font('zhongwen.ttf'), 24, MD3Theme.onSurface, CENTER);
 		add(ratingText);
 
 		// 试听 / 清分
-		listenBtn = new FlxSprite(panelX + 16, panelY + 302);
+		listenBtn = new FlxSprite(panelX + 16, panelY + 326);
 		listenBtn.pixels = FrostPanel.skin(statW, 48, 14);
 		listenBtn.color = MD3Theme.surfaceContainerHigh;
 		add(listenBtn);
@@ -350,7 +422,7 @@ class FreeplayState extends MusicBeatState
 		add(listenText);
 		panelExtras.push(listenText);
 
-		resetBtn = new FlxSprite(statAccX, panelY + 302);
+		resetBtn = new FlxSprite(statAccX, panelY + 326);
 		resetBtn.pixels = FrostPanel.skin(statW, 48, 14);
 		resetBtn.color = MD3Theme.surfaceContainerHigh;
 		add(resetBtn);
@@ -719,6 +791,7 @@ class FreeplayState extends MusicBeatState
 		{
 			var sel:Bool = (i == curSelected);
 			nameTexts[i].color = sel ? MD3Theme.onSurface : MD3Theme.onSurfaceVariant;
+			rowAccTexts[i].color = sel ? MD3Theme.primary : MD3Theme.onSurfaceVariant;
 		}
 	}
 
@@ -744,16 +817,72 @@ class FreeplayState extends MusicBeatState
 			if (t != null) t.visible = v;
 	}
 
+	/** 把歌曲主题色调成浅色贴纸内板。 */
+	static function pastelColor(color:Int, whiteRatio:Float = 0.86):Int
+	{
+		var r:Int = (color >> 16) & 0xFF;
+		var g:Int = (color >> 8) & 0xFF;
+		var b:Int = color & 0xFF;
+		var w:Float = 1 - whiteRatio;
+		return FlxColor.fromRGB(Std.int(255 * whiteRatio + r * w), Std.int(255 * whiteRatio + g * w), Std.int(255 * whiteRatio + b * w));
+	}
+
+	function songSubtitle(song:SongMetadata):String
+	{
+		var weekNum:Int = song.week + 1;
+		if (song.weekName != null && song.weekName.length > 0)
+			return 'Week ' + weekNum + ' · ' + song.weekName;
+		return 'Week ' + weekNum + ' · ' + song.songCharacter;
+	}
+
+	/** 按 HealthIcon 同一套路径规则取角色图标，只显示第一帧，不播放动画。 */
+	function applyIconGraphic(spr:FlxSprite, char:String, artSize:Float):Void
+	{
+		if (char == null || char.length < 1) char = 'face';
+		var name:String = 'icons/' + char;
+		if (!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-' + char;
+		if (!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-face';
+		var graphic = Paths.image(name, null, true);
+		var fw2:Float = graphic.width / 2;
+		var fw3:Float = graphic.width / 3;
+		var gh:Float = graphic.height;
+		var frameW:Float = fw2;
+		if (Math.abs(fw2 - gh) > gh * 0.20 && Math.abs(fw3 - gh) <= gh * 0.10) frameW = fw3;
+		spr.loadGraphic(graphic, true, Std.int(frameW), Math.floor(gh));
+		spr.antialiasing = char.endsWith('-pixel') ? false : ClientPrefs.data.antialiasing;
+		spr.setGraphicSize(Std.int(artSize), Std.int(artSize));
+		spr.updateHitbox();
+	}
+
 	function refreshDetail():Void
 	{
-		songNameText.text = songs[curSelected].songName;
-		charNameText.text = songs[curSelected].songCharacter;
+		var song:SongMetadata = songs[curSelected];
+		songNameText.scale.set(1, 1);
+		songNameText.text = song.songName;
+		songNameText.scale.set(Math.min(1, 268 / Math.max(1, songNameText.width)), 1);
+		charNameText.scale.set(1, 1);
+		charNameText.text = songSubtitle(song);
+		charNameText.scale.set(Math.min(1, 268 / Math.max(1, charNameText.width)), 1);
+		if (detailIcon != null)
+		{
+			applyIconGraphic(detailIcon, song.songCharacter, 58);
+			detailIcon.x = detailIconBase.x + (detailIconBase.width - detailIcon.width) / 2;
+			detailIcon.y = detailIconBase.y + (detailIconBase.height - detailIcon.height) / 2;
+			detailIconPlate.color = pastelColor(song.color);
+		}
 	}
 
 	function refreshRowScores():Void
 	{
 		for (i in 0...songs.length)
+		{
 			bestTexts[i].text = Std.string(Highscore.getScore(songs[i].songName, curDifficulty));
+			var acc:Float = CoolUtil.floorDecimal(Highscore.getRating(songs[i].songName, curDifficulty) * 100, 2);
+			var accStr:String = Std.string(acc);
+			if (accStr.indexOf('.') < 0) accStr += '.00';
+			else if (accStr.length - accStr.indexOf('.') < 3) accStr += '0';
+			rowAccTexts[i].text = 'ACC ' + accStr + '%';
+		}
 	}
 
 	// ===== 滚动窗口(原 updateTexts 的卡片版) =====
@@ -780,9 +909,17 @@ class FreeplayState extends MusicBeatState
 				continue;
 			}
 			cards[i].y = cy;
-			nameTexts[i].y = cy + 15;
-			bestTexts[i].y = cy + 21;
+			nameTexts[i].y = cy + 7;
+			rowSubTexts[i].y = cy + 31;
+			bestTexts[i].y = cy + 9;
+			rowAccTexts[i].y = cy + 30;
 			if (rowBar[i] != null) rowBar[i].y = cy + (rowH - 28) / 2;
+			if (rowIconBases[i] != null)
+			{
+				rowIconBases[i].y = cy + 6;
+				rowIconPlates[i].y = cy + 9;
+				rowIconSprites[i].y = rowIconBases[i].y + (46 - rowIconSprites[i].height) / 2;
+			}
 			_lastVisibles.push(i);
 
 			// 出现动画
@@ -800,8 +937,18 @@ class FreeplayState extends MusicBeatState
 			var targetCol:Int = sel ? MD3Theme.primaryContainer : MD3Theme.surfaceContainer;
 			cards[i].color = FlxColor.interpolate(cards[i].color, targetCol, 1 - Math.exp(-elapsed * 14));
 			nameTexts[i].alpha = (sel ? 1 : 0.8) * k;
+			rowSubTexts[i].alpha = (sel ? 0.9 : 0.75) * k;
 			bestTexts[i].alpha = (sel ? 0.9 : 0.58) * k;
+			rowAccTexts[i].alpha = (sel ? 1 : 0.65) * k;
 			if (rowBar[i] != null) rowBar[i].alpha = (sel ? 1 : 0.45) * k;
+			if (rowIconBases[i] != null)
+			{
+				var iconCol:Int = sel ? MD3Theme.primary : songs[i].color;
+				rowIconBases[i].color = FlxColor.interpolate(rowIconBases[i].color, iconCol, 1 - Math.exp(-elapsed * 14));
+				rowIconBases[i].alpha = k;
+				rowIconPlates[i].alpha = k;
+				rowIconSprites[i].alpha = k;
+			}
 		}
 	}
 
@@ -816,11 +963,19 @@ class FreeplayState extends MusicBeatState
 		}
 		cards[i].visible = cards[i].active = v;
 		nameTexts[i].visible = nameTexts[i].active = v;
+		rowSubTexts[i].visible = rowSubTexts[i].active = v;
 		bestTexts[i].visible = bestTexts[i].active = v;
+		rowAccTexts[i].visible = rowAccTexts[i].active = v;
 		if (rowBar[i] != null)
 		{
 			rowBar[i].visible = v;
 			rowBar[i].active = v;
+		}
+		if (rowIconBases[i] != null)
+		{
+			rowIconBases[i].visible = rowIconBases[i].active = v;
+			rowIconPlates[i].visible = rowIconPlates[i].active = v;
+			rowIconSprites[i].visible = rowIconSprites[i].active = v;
 		}
 	}
 
@@ -853,6 +1008,12 @@ class FreeplayState extends MusicBeatState
 		bestValueText.alpha = swapA;
 		ratingText.alpha = swapA;
 		diffNameText.alpha = swapA;
+		if (detailIconBase != null)
+		{
+			detailIconBase.alpha = swapA;
+			detailIconPlate.alpha = swapA;
+			detailIcon.alpha = swapA;
+		}
 		for (t in panelExtras)
 			if (t != null) t.alpha = panelK;
 
@@ -1049,6 +1210,7 @@ class SongMetadata
 	public var songName:String = "";
 	public var week:Int = 0;
 	public var songCharacter:String = "";
+	public var weekName:String = "";
 	public var color:Int = -7179779;
 	public var folder:String = "";
 	public var lastDifficulty:String = null;
