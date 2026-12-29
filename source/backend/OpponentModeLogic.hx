@@ -26,9 +26,9 @@ class OpponentModeLogic
 	public static inline function noteOnRightSide(noteMustPress:Bool, opponentMode:Bool, hasOpponentNotes:Bool):Bool
 		return !opponentMode && noteMustPress;
 
-	/** SeiunEngine: the controlled performer is dad (left side). */
+	/** SeiunEngine `playOpponent ? boyfriend : dad`: opponent mode controls dad, normal mode stays boyfriend. */
 	public static inline function controlledNoteActorIsBoyfriend(opponentMode:Bool):Bool
-		return false;
+		return !opponentMode;
 
 	/** mustPress was flipped at load time, so in opponent mode the auto side (mustPress=false)
 		plays the original player character, matching Seiun's `playOpponent ? boyfriend : dad`. */
