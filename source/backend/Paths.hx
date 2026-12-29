@@ -105,7 +105,7 @@ class Paths
 	// 返回一行日志(空串=没动作); 由 MusicBeatState.update 每帧调, 内部 5s 节流
 	public static function texHousekeeping(nowMs:Float):String
 	{
-		#if (cpp && mobile)
+		#if cpp
 		if (!texSweepEnabled) return '';
 		if (nowMs - texTickMs < 5000) return '';
 		texTickMs = nowMs;

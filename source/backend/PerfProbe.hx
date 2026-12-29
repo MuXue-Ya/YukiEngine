@@ -192,7 +192,14 @@ class PerfProbe
 			}
 		}
 		catch (e3:Dynamic) {}
-		pushMdRow('env', ['引擎', 'Psych Engine 0.7.3 (YukiEngine 安卓移植)']);
+		#if (sys && !mobile)
+		try
+		{
+			pushMdRow('env', ['系统', Sys.systemName()]);
+		}
+		catch (eSys:Dynamic) {}
+		#end
+		pushMdRow('env', ['引擎', backend.YukiVersion.DISPLAY + ' / Psych Engine 0.7.3']);
 	}
 
 	// ===== 每帧钩子(由 Main.hx 注册到 FlxG.signals) =====
@@ -766,7 +773,7 @@ class PerfProbe
 
 	static function pushMemBreakdown(nowMs:Float):Void
 	{
-		#if (cpp && mobile)
+		#if cpp
 		var texCnt:Int = 0;
 		var texMB:Float = 0;
 		var bigTex:Array<{n:String, mb:Float}> = [];
@@ -842,7 +849,8 @@ class PerfProbe
 				}
 			}
 		}
-		var outsideMB:Float = rssMB - cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_RESERVED) / 1048576.0;
+		var rssKnown:Bool = rssMB >= 0;
+		var outsideMB:Float = rssKnown ? rssMB - cpp.vm.Gc.memInfo64(cpp.vm.Gc.MEM_INFO_RESERVED) / 1048576.0 : -1;
 		var residentCell:String = '-';
 		var ps:states.PlayState = states.PlayState.instance;
 		if (ps != null)
@@ -858,9 +866,9 @@ class PerfProbe
 			Lambda.count(Paths.currentTrackedAssets) + '/' + Lambda.count(Paths.currentTrackedSounds),
 			audioCnt + '轨/~' + Math.round(audioMB) + 'MB',
 			(states.PlayState.SONG != null ? states.PlayState.SONG.song : '-')
-				+ ' rss=' + Math.round(rssMB) + 'MB',
-			Math.round(outsideMB) + 'MB(显存≈' + Math.round(gpuMB) + ' 音≈' + Math.round(audioMB)
-				+ ' 其他≈' + Math.round(outsideMB - gpuMB - audioMB) + ')',
+				+ (rssKnown ? ' rss=' + Math.round(rssMB) + 'MB' : ''),
+			rssKnown ? (Math.round(outsideMB) + 'MB(显存≈' + Math.round(gpuMB) + ' 音≈' + Math.round(audioMB)
+				+ ' 其他≈' + Math.round(outsideMB - gpuMB - audioMB) + ')') : '-',
 			bigLine.length > 0 ? StringTools.trim(bigLine) : '-',
 			gpuLine.length > 0 ? StringTools.trim(gpuLine) : '-',
 			residentCell]);
@@ -910,6 +918,14 @@ class PerfProbe
 			pushMdRow('flow', ['-', 'rss', '进程内存读取失败(两种途径均不可用)']);
 		}
 		#end
+		#if cpp
+		try
+		{
+			var tm:Float = openfl.system.System.totalMemory / 1048576.0;
+			if (tm > 0) return tm;
+		}
+		catch (eTm:Dynamic) {}
+		#end
 		return -1;
 	}
 
@@ -956,7 +972,7 @@ class PerfProbe
 	// v= 人声轨与伴奏轨的位置差(vocals.time - music.time): |v| 大了才会触发 stepHit 的人声重同步
 	static function driftLine():String
 	{
-		#if (cpp && mobile)
+		#if cpp
 		var ps = states.PlayState.instance;
 		if (ps == null || FlxG.sound.music == null || !FlxG.sound.music.playing) return '';
 		@:privateAccess if (!ps.generatedMusic) return '';
