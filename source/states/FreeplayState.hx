@@ -980,8 +980,8 @@ class FreeplayState extends MusicBeatState
 				doBack();
 		}
 		handlePanelTouch();
-		// 屏幕触控选歌: 点卡片=选中, 再点已选中=开始
-		if (!previewRateButtonTouched())
+		// 屏幕触控选歌: 试听播放器打开时列表不响应，避免点播放器按钮/空白处误切歌
+		if (!player.playingMusic && !previewRateButtonTouched())
 			TouchMenuUtil.update(cards, curSelected, function(i:Int) changeSelection(i, false), function(i:Int) changeSelection(i - curSelected, false), startSong);
 		#else
 		handleMouseMenu();
