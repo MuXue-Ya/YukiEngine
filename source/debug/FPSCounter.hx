@@ -73,6 +73,7 @@ class FPSCounter extends Sprite
 	var cardH:Int = 0;
 	var themeSig:String = '';
 	var cfgSig:String = '';
+	var fitScale:Float = 1;
 
 	public function new(x:Float = 10, y:Float = 10, color:Int = 0xFFFFFF)
 	{
@@ -133,8 +134,25 @@ class FPSCounter extends Sprite
 		if (op < 0.1) op = 0.1;
 		else if (op > 1) op = 1;
 		alpha = op;
+		applyScale();
 		layoutPanel();
 		applyPosition();
+	}
+
+	function userScale():Float
+	{
+		if (ClientPrefs.data == null) return 1;
+		var s:Float = ClientPrefs.data.fpsScale;
+		if (!Math.isFinite(s)) s = 1;
+		if (s < 0.5) s = 0.5;
+		else if (s > 2.0) s = 2.0;
+		return s;
+	}
+
+	function applyScale():Void
+	{
+		var s:Float = fitScale * userScale();
+		scaleX = scaleY = s;
 	}
 
 	function layoutPanel():Void
@@ -439,12 +457,11 @@ class FPSCounter extends Sprite
 		}
 
 		#if android
-		var finalScale:Float = (scale > 1) ? scale : 1;
+		fitScale = (scale > 1) ? scale : 1;
 		#else
-		var finalScale:Float = (scale < 1 ? scale : 1);
+		fitScale = (scale < 1 ? scale : 1);
 		#end
-
-		scaleX = scaleY = finalScale;
+		applyScale();
 	}
 	#end
 

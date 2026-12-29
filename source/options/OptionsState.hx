@@ -588,6 +588,14 @@ class OptionsState extends MusicBeatState
 		opacityOpt.onChange = refreshFPS;
 		ret.push(opacityOpt);
 
+		var scaleOpt:Option = new Option('面板大小', '调整 FPS 面板的整体大小，100% 为默认。', 'fpsScale', 'percent');
+		scaleOpt.minValue = 0.5;
+		scaleOpt.maxValue = 2.0;
+		scaleOpt.changeValue = 0.05;
+		scaleOpt.decimals = 2;
+		scaleOpt.onChange = refreshFPS;
+		ret.push(scaleOpt);
+
 		var posOpt:Option = new Option('显示位置', '选择 FPS 面板贴靠屏幕的位置。', 'fpsPosition', 'string',
 			['左上', '右上', '左下', '右下', '顶部居中', '底部居中']);
 		posOpt.onChange = refreshFPS;
