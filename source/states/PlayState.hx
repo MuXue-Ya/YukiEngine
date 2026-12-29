@@ -5288,6 +5288,8 @@ class PlayState extends MusicBeatState
 		if (vocals != null) { FlxG.sound.list.remove(vocals); vocals.destroy(); }
 		if (opponentVocals != null) { FlxG.sound.list.remove(opponentVocals); opponentVocals.destroy(); }
 		if (inst != null) { FlxG.sound.list.remove(inst); inst.destroy(); }
+		// 小键盘累计计数落盘(退出曲目后保留)
+		if (kpsCounter != null) kpsCounter.flushCounts();
 		instance = null;
 		super.destroy();
 	}
