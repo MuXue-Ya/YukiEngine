@@ -87,7 +87,7 @@ class CreditsState extends MusicBeatState
 		creditsStuff.push(['YukiEngine 制作组']);
 		creditsStuff.push(['慕雪',				'',					'YukiEngine 移植作者\n策划 / 程序 / UI 设计',	'https://github.com/MuXue-Ya/YukiEngine',	'CBA7F6']);
 		creditsStuff.push(['DeepSeek',			'',					'AI 编程助手\n代码与性能优化协助',			'',											'4D6BFE']);
-		creditsStuff.push(['GPT',				'',					'AI 编程助手\n代码与界面方案协助',			'',											'10A37F']);
+		creditsStuff.push(['GPT',				'',					'AI 编程助手\n代码与界面方案协助',			'',											'FFFFFF']);
 		creditsStuff.push(['']);
 
 		// ===== 模组制作名单 =====
