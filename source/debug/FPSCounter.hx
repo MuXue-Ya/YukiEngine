@@ -121,7 +121,7 @@ class FPSCounter extends Sprite
 		#end
 	}
 
-	/** 猫爪软糖风格底卡: 奶油面板 + 粉色描边 + 顶部高光 + 猫爪印 */
+	/** 猫爪软糖风格底卡: 奶油面板 + 粉色描边 + 猫爪印 */
 	function makeCard(w:Int, h:Int):openfl.display.BitmapData
 	{
 		if (w < 8) w = 8;
@@ -130,9 +130,6 @@ class FPSCounter extends Sprite
 		var shape = new openfl.display.Shape();
 		shape.graphics.beginFill(MD3Theme.surfaceContainer & 0xFFFFFF, 1.0);
 		shape.graphics.drawRoundRect(0, 0, w, h, 22, 22);
-		shape.graphics.endFill();
-		shape.graphics.beginFill(0xFFFFFF, 0.28);
-		shape.graphics.drawRoundRect(2, 2, w - 4, Math.max(8, h * 0.26), 18, 18);
 		shape.graphics.endFill();
 		shape.graphics.lineStyle(2, MD3Theme.outline, 0.95);
 		shape.graphics.drawRoundRect(1, 1, w - 2, h - 2, 22, 22);
