@@ -130,7 +130,7 @@ class PauseSubState extends MusicBeatSubstate
 		// ===== 统一页头: 标题 + 主色短线 + 子页返回圆钮 =====
 		titleText = MD3Page.title(this, '已暂停');
 
-		var badgeX:Float = titleText.x + titleText.width + 18;
+		var badgeX:Float = titleText.x + titleText.width + 40;
 		badgeCard = new FlxSprite(badgeX, 16);
 		badgeCard.pixels = FrostPanel.skin(96, 30, 15);
 		badgeCard.color = MD3Theme.primaryContainer;
