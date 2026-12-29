@@ -104,8 +104,8 @@ class MD3Page
 		line.alpha = 0.8;
 		parent.add(line);
 
-		var paw:FlxSprite = new FlxSprite(tx + LINE_W + 10, ty + ts + 3);
-		paw.pixels = MD3Rounded.createPawIcon(17);
+		var paw:FlxSprite = new FlxSprite(tx + Math.max(LINE_W, t.width) + 12, ty + ts + 4);
+		paw.pixels = MD3Rounded.createPawIcon(16);
 		paw.color = MD3Theme.primary;
 		paw.alpha = 0.9;
 		parent.add(paw);
