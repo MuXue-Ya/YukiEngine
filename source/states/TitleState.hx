@@ -21,6 +21,7 @@ import states.StoryMenuState;
 import states.OutdatedState;
 import states.MainMenuState;
 import ui.md3.FrostPanel;
+import ui.md3.MD3Rounded;
 import ui.md3.MD3Theme;
 
 typedef TitleData =
@@ -281,6 +282,11 @@ class TitleState extends MusicBeatState
 		startLabel = new FlxText(startPill.x, startPill.y + 19, 280, '点击屏幕开始', 22);
 		startLabel.setFormat(Paths.font('zhongwen.ttf'), 22, MD3Theme.onPrimary, flixel.text.FlxTextAlign.CENTER);
 		add(startLabel);
+
+		var startPaw:FlxSprite = new FlxSprite(startPill.x + 32, startPill.y + 21);
+		startPaw.pixels = MD3Rounded.createPawIcon(22);
+		startPaw.color = MD3Theme.onPrimary;
+		add(startPaw);
 
 		var logo:FlxSprite = new FlxSprite().loadGraphic(Paths.image('logo'));
 		logo.antialiasing = ClientPrefs.data.antialiasing;

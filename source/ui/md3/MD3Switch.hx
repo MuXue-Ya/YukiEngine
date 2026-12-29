@@ -33,27 +33,20 @@ class MD3Switch extends FlxSpriteGroup
 		knob = new FlxSprite(3, 3);
 		knob.pixels = MD3Rounded.createBitmap(KNOB, KNOB, KNOB >> 1);
 		check = new FlxSprite();
-		var checkBitmap = new openfl.display.BitmapData(14, 14, true, 0);
-		var shape = new openfl.display.Shape();
-		shape.graphics.lineStyle(2, 0xFFFFFF, 1);
-		shape.graphics.moveTo(2, 7);
-		shape.graphics.lineTo(6, 11);
-		shape.graphics.lineTo(12, 3);
-		checkBitmap.draw(shape, null, null, null, null, true);
-		check.pixels = checkBitmap;
+		check.pixels = MD3Rounded.createPawIcon(16);
 		add(track);
 		add(trackFill);
 		add(knob);
 		add(check);
 		on = initial;
 		knob.x = x + (on ? TRACK_W - KNOB - 3 : 3);
-		check.setPosition(knob.x + 6, knob.y + 6);
+		check.setPosition(knob.x + 5, knob.y + 5);
 	}
 
 	function set_on(v:Bool):Bool
 	{
 		on = v;
-		track.color = v ? MD3Theme.primary : MD3Theme.outline;
+		track.color = v ? MD3Theme.primary : MD3Theme.outlineVariant;
 		trackFill.color = v ? MD3Theme.primary : MD3Theme.surfaceContainerHigh;
 		knob.color = v ? MD3Theme.onPrimary : MD3Theme.outline;
 		check.color = MD3Theme.primary;
@@ -67,7 +60,7 @@ class MD3Switch extends FlxSpriteGroup
 		var targetX:Float = x + (on ? (TRACK_W - KNOB - 3) : 3);
 		knob.x = flixel.math.FlxMath.lerp(targetX, knob.x, Math.exp(-elapsed * 16));
 		knob.y = y + 3;
-		check.setPosition(knob.x + 6, knob.y + 6);
+		check.setPosition(knob.x + 5, knob.y + 5);
 		check.visible = on;
 		super.update(elapsed);
 	}

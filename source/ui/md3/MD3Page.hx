@@ -74,6 +74,11 @@ class MD3Page
 		bg.pixels = MD3Rounded.createBitmap(w, h, Math.min(h / 2, MD3Theme.CORNER_LG));
 		bg.color = buttonColor;
 		parent.add(bg);
+		var gloss:FlxSprite = new FlxSprite(x + 8, y + Math.max(3, h * 0.12));
+		gloss.pixels = MD3Rounded.createBitmap(w - 16, Math.max(4, h * 0.28), Math.max(2, h * 0.14));
+		gloss.color = 0xFFFFFFFF;
+		gloss.alpha = 0.22;
+		parent.add(gloss);
 		var size:Int = (labelSize == null) ? MD3Theme.TYPE_BODY : labelSize;
 		var label:FlxText = new FlxText(x + MD3Theme.SPACE_SM, y, w - MD3Theme.SPACE_SM * 2, text, size);
 		label.setFormat(Paths.font('zhongwen.ttf'), size, labelColor, flixel.text.FlxTextAlign.CENTER);
@@ -98,6 +103,12 @@ class MD3Page
 		line.color = MD3Theme.primary;
 		line.alpha = 0.8;
 		parent.add(line);
+
+		var paw:FlxSprite = new FlxSprite(tx + LINE_W + 10, ty + ts + 3);
+		paw.pixels = MD3Rounded.createPawIcon(17);
+		paw.color = MD3Theme.primary;
+		paw.alpha = 0.9;
+		parent.add(paw);
 		return t;
 	}
 
@@ -162,17 +173,38 @@ class MD3Page
 	public static function ambient(parent:FlxState):Void
 	{
 		var topGlow:FlxSprite = new FlxSprite(0, 0);
-		topGlow.pixels = MD3Rounded.createVerticalGradient(8, Std.int(FlxG.height * 0.55), MD3Theme.primary, 0.12, 0.0);
+		topGlow.pixels = MD3Rounded.createVerticalGradient(8, Std.int(FlxG.height * 0.55), MD3Theme.primary, 0.16, 0.0);
 		topGlow.origin.set(0, 0);
 		topGlow.scale.x = FlxG.width / 8.0;
 		topGlow.scrollFactor.set();
 		parent.add(topGlow);
 
 		var botShade:FlxSprite = new FlxSprite(0, FlxG.height * 0.6);
-		botShade.pixels = MD3Rounded.createVerticalGradient(8, Std.int(FlxG.height * 0.4) + 1, MD3Theme.secondary, 0.0, 0.05);
+		botShade.pixels = MD3Rounded.createVerticalGradient(8, Std.int(FlxG.height * 0.4) + 1, MD3Theme.secondary, 0.0, 0.07);
 		botShade.origin.set(0, 0);
 		botShade.scale.x = FlxG.width / 8.0;
 		botShade.scrollFactor.set();
 		parent.add(botShade);
+
+		var blobA:FlxSprite = new FlxSprite(FlxG.width - 210, -90);
+		blobA.pixels = MD3Rounded.createBitmap(360, 360, 180);
+		blobA.color = MD3Theme.primaryContainer;
+		blobA.alpha = 0.55;
+		blobA.scrollFactor.set();
+		parent.add(blobA);
+
+		var blobB:FlxSprite = new FlxSprite(-120, FlxG.height - 200);
+		blobB.pixels = MD3Rounded.createBitmap(320, 320, 160);
+		blobB.color = MD3Theme.secondaryContainer;
+		blobB.alpha = 0.5;
+		blobB.scrollFactor.set();
+		parent.add(blobB);
+
+		var blobC:FlxSprite = new FlxSprite(FlxG.width * 0.38, FlxG.height - 160);
+		blobC.pixels = MD3Rounded.createBitmap(220, 220, 110);
+		blobC.color = MD3Theme.tertiaryContainer;
+		blobC.alpha = 0.35;
+		blobC.scrollFactor.set();
+		parent.add(blobC);
 	}
 }

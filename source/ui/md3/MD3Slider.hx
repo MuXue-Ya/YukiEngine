@@ -21,6 +21,7 @@ class MD3Slider extends FlxSpriteGroup
 	var track:FlxSprite;
 	var fill:FlxSprite;
 	var knob:FlxSprite;
+	var knobPaw:FlxSprite;
 	var trackW:Float;
 	var dragTrackedId:Null<Int>;
 	var mouseDragging:Bool = false;
@@ -45,9 +46,13 @@ class MD3Slider extends FlxSpriteGroup
 		knob = new FlxSprite();
 		knob.pixels = MD3Rounded.createBitmap(24, 24, 12);
 		knob.color = MD3Theme.primary;
+		knobPaw = new FlxSprite();
+		knobPaw.pixels = MD3Rounded.createPawIcon(14);
+		knobPaw.color = MD3Theme.onPrimary;
 		add(track);
 		add(fill);
 		add(knob);
+		add(knobPaw);
 		value = normalized(initial);
 		refresh();
 	}
@@ -74,6 +79,7 @@ class MD3Slider extends FlxSpriteGroup
 		fillRect.set(0, 0, trackW * fraction, 10);
 		fill.clipRect = fillRect;
 		knob.setPosition(x + trackW * fraction - 12, y - 7);
+		knobPaw.setPosition(knob.x + 5, knob.y + 5);
 	}
 
 	override function update(elapsed:Float):Void

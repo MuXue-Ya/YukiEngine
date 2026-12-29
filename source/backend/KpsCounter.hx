@@ -5,8 +5,8 @@ import flixel.FlxSprite;
 import flixel.group.FlxSpriteGroup;
 import flixel.input.keyboard.FlxKey;
 import flixel.text.FlxText;
-import flixel.util.FlxColor;
 import ui.md3.MD3Rounded;
+import ui.md3.MD3Theme;
 
 /** 四轨按键统计。显示状态由 PlayState 的判定输入喂入，校准页可复用静态预览。 */
 class KpsCounter extends FlxSpriteGroup
@@ -25,15 +25,9 @@ class KpsCounter extends FlxSpriteGroup
 	static inline var TRAIL_ALPHA:Float = 0.35;
 	static inline var MAX_TRAILS:Int = 8;
 
-	static inline var PINK:Int = 0xFFFF7AB8;
-	static inline var ON_PINK:Int = 0xFF2B1020;
-	static inline var CARD_FILL:Int = 0xFF000000;
-	static inline var CARD_BORDER:Int = 0xFFFFFFFF;
-	static inline var TEXT_MAIN:Int = 0xFFFFFFFF;
-	static inline var TEXT_DIM:Int = 0xFFB0B0B0;
-	static inline var CARD_FILL_ALPHA:Float = 0.45;
-	static inline var CARD_BORDER_ALPHA:Float = 0.65;
-	static inline var CARD_LIT_ALPHA:Float = 0.85;
+	static inline var CARD_FILL_ALPHA:Float = 0.88;
+	static inline var CARD_BORDER_ALPHA:Float = 0.9;
+	static inline var CARD_LIT_ALPHA:Float = 0.9;
 	static var FALLBACK_LABELS:Array<String> = ['A', 'S', 'W', 'D'];
 	static var LANE_BINDS:Array<String> = ['note_left', 'note_down', 'note_up', 'note_right'];
 
@@ -56,9 +50,6 @@ class KpsCounter extends FlxSpriteGroup
 	var recent:Array<Int> = [];
 	var lastUpdateMs:Int = 0;
 	var previewOnly:Bool;
-
-	static function solidColor(c:Int):FlxColor
-		return FlxColor.fromRGB((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
 
 	static function resolveLabel(lane:Int):String
 	{
@@ -108,20 +99,20 @@ class KpsCounter extends FlxSpriteGroup
 
 			var border:FlxSprite = new FlxSprite(left, 0);
 			border.pixels = MD3Rounded.createBitmap(KEY_W, KEY_H, 10);
-			border.color = solidColor(CARD_BORDER);
+			border.color = MD3Theme.outline;
 			border.alpha = CARD_BORDER_ALPHA;
 			add(border);
 
 			var fill:FlxSprite = new FlxSprite(left + 1, 1);
 			fill.pixels = MD3Rounded.createBitmap(KEY_W - 2, KEY_H - 2, 9);
-			fill.color = solidColor(CARD_FILL);
+			fill.color = MD3Theme.surfaceBright;
 			fill.alpha = CARD_FILL_ALPHA;
 			add(fill);
 			keyFills.push(fill);
 
 			var lit:FlxSprite = new FlxSprite(left + 1, 1);
 			lit.pixels = MD3Rounded.createBitmap(KEY_W - 2, KEY_H - 2, 9);
-			lit.color = solidColor(PINK);
+			lit.color = MD3Theme.primary;
 			lit.alpha = CARD_LIT_ALPHA;
 			lit.visible = false;
 			add(lit);
@@ -129,13 +120,13 @@ class KpsCounter extends FlxSpriteGroup
 
 			var letterSize:Int = labels[lane].length <= 2 ? 20 : (labels[lane].length <= 4 ? 14 : 11);
 			var letter:FlxText = new FlxText(left, 6, KEY_W, labels[lane], letterSize);
-			letter.setFormat(Paths.font('zhongwen.ttf'), letterSize, solidColor(TEXT_MAIN), CENTER);
+			letter.setFormat(Paths.font('zhongwen.ttf'), letterSize, MD3Theme.onSurface, CENTER);
 			letter.scrollFactor.set();
 			add(letter);
 			keyLetters.push(letter);
 
 			var count:FlxText = new FlxText(left, 32, KEY_W, Std.string(counts[lane]), 10);
-			count.setFormat(Paths.font('zhongwen.ttf'), 10, solidColor(TEXT_DIM), CENTER);
+			count.setFormat(Paths.font('zhongwen.ttf'), 10, MD3Theme.onSurfaceVariant, CENTER);
 			count.scrollFactor.set();
 			add(count);
 			keyCounts.push(count);
@@ -143,46 +134,46 @@ class KpsCounter extends FlxSpriteGroup
 
 		var kpsBorder:FlxSprite = new FlxSprite(0, STATS_TOP);
 		kpsBorder.pixels = MD3Rounded.createBitmap(STATS_W, STATS_H, 10);
-		kpsBorder.color = solidColor(CARD_BORDER);
+		kpsBorder.color = MD3Theme.outline;
 		kpsBorder.alpha = CARD_BORDER_ALPHA;
 		add(kpsBorder);
 
 		var kpsFill:FlxSprite = new FlxSprite(1, STATS_TOP + 1);
 		kpsFill.pixels = MD3Rounded.createBitmap(STATS_W - 2, STATS_H - 2, 9);
-		kpsFill.color = solidColor(CARD_FILL);
+		kpsFill.color = MD3Theme.surfaceBright;
 		kpsFill.alpha = CARD_FILL_ALPHA;
 		add(kpsFill);
 
 		var kpsLabel:FlxText = new FlxText(0, STATS_TOP + 5, STATS_W, 'KPS', 11);
-		kpsLabel.setFormat(Paths.font('zhongwen.ttf'), 11, solidColor(TEXT_DIM), CENTER);
+		kpsLabel.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant, CENTER);
 		kpsLabel.scrollFactor.set();
 		add(kpsLabel);
 
 		kpsText = new FlxText(0, STATS_TOP + 19, STATS_W, '0', 18);
-		kpsText.setFormat(Paths.font('zhongwen.ttf'), 18, solidColor(TEXT_MAIN), CENTER);
+		kpsText.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurface, CENTER);
 		kpsText.scrollFactor.set();
 		add(kpsText);
 
 		var totalX:Float = STATS_W + GAP;
 		var totalBorder:FlxSprite = new FlxSprite(totalX, STATS_TOP);
 		totalBorder.pixels = MD3Rounded.createBitmap(STATS_W, STATS_H, 10);
-		totalBorder.color = solidColor(CARD_BORDER);
+		totalBorder.color = MD3Theme.outline;
 		totalBorder.alpha = CARD_BORDER_ALPHA;
 		add(totalBorder);
 
 		var totalFill:FlxSprite = new FlxSprite(totalX + 1, STATS_TOP + 1);
 		totalFill.pixels = MD3Rounded.createBitmap(STATS_W - 2, STATS_H - 2, 9);
-		totalFill.color = solidColor(CARD_FILL);
+		totalFill.color = MD3Theme.surfaceBright;
 		totalFill.alpha = CARD_FILL_ALPHA;
 		add(totalFill);
 
 		var totalLabel:FlxText = new FlxText(totalX, STATS_TOP + 5, STATS_W, 'TOTAL', 11);
-		totalLabel.setFormat(Paths.font('zhongwen.ttf'), 11, solidColor(TEXT_DIM), CENTER);
+		totalLabel.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant, CENTER);
 		totalLabel.scrollFactor.set();
 		add(totalLabel);
 
 		totalText = new FlxText(totalX, STATS_TOP + 19, STATS_W, Std.string(total), 18);
-		totalText.setFormat(Paths.font('zhongwen.ttf'), 18, solidColor(TEXT_MAIN), CENTER);
+		totalText.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurface, CENTER);
 		totalText.scrollFactor.set();
 		add(totalText);
 
@@ -194,8 +185,8 @@ class KpsCounter extends FlxSpriteGroup
 		var lit:Bool = keyHighlighted[lane];
 		keyFills[lane].visible = !lit;
 		keyLits[lane].visible = lit;
-		keyLetters[lane].color = lit ? solidColor(ON_PINK) : solidColor(TEXT_MAIN);
-		keyCounts[lane].color = lit ? solidColor(ON_PINK) : solidColor(TEXT_DIM);
+		keyLetters[lane].color = lit ? MD3Theme.onPrimary : MD3Theme.onSurface;
+		keyCounts[lane].color = lit ? MD3Theme.onPrimary : MD3Theme.onSurfaceVariant;
 	}
 
 	public function setHeld(lane:Int, held:Bool):Void
@@ -230,7 +221,7 @@ class KpsCounter extends FlxSpriteGroup
 		while (laneTrails.length >= MAX_TRAILS) removeTrail(lane, laneTrails[0]);
 		var trail:FlxSprite = new FlxSprite(lane * (KEY_W + GAP) + (KEY_W - TRAIL_W) * 0.5, KEY_H);
 		trail.pixels = MD3Rounded.createBitmap(TRAIL_W, 8, TRAIL_W * 0.5);
-		trail.color = solidColor(PINK);
+		trail.color = MD3Theme.primary;
 		trail.alpha = TRAIL_ALPHA;
 		trailLayer.add(trail);
 		laneTrails.push(trail);
