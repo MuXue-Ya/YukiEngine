@@ -26,7 +26,6 @@ import states.TitleState;
 	public var fpsPosition:String = '左上';	// 左上/右上/左下/右下/顶部居中/底部居中
 	public var fpsOffsetX:Int = 0;			// 水平偏移(游戏像素)
 	public var fpsOffsetY:Int = 0;			// 垂直偏移(游戏像素)
-	public var frostUI:Bool = true;	// 毛玻璃界面: 菜单卡片半透明磨砂风, 关闭退回实色卡片
 	public var uiTheme:String = '猫爪软糖';	// 界面配色主题, 见 ui.md3.MD3Theme
 	public var compatMode:String = '自动';	// mod script compatibility: 自动 / 0.6.3 / 0.7.3 / 1.0.4
 	public var perfDiag:Bool = false;	// 性能诊断: 下一首歌逐帧记录耗时到 debug/perf_log.md, 曲终自动关闭

@@ -464,10 +464,6 @@ class OptionsState extends MusicBeatState
 		var option:Option = new Option('着色器', "关闭后禁用着色器。\n用于部分视觉效果，弱机开启较耗性能。", 'shaders', 'bool');
 		addOption(option);
 
-		var option:Option = new Option('毛玻璃界面', "菜单与暂停界面使用半透明磨砂卡片，\n关闭后退回实色卡片（更省电）。", 'frostUI', 'bool');
-		option.onChange = onChangeFrostUI;
-		addOption(option);
-
 		var option:Option = new Option('GPU 缓存', "开启后用GPU缓存纹理，降低内存占用。\n显卡不行的话别开。", 'cacheOnGPU', 'bool');
 		addOption(option);
 
@@ -501,12 +497,6 @@ class OptionsState extends MusicBeatState
 	{
 		FlxG.drawFramerate = ClientPrefs.data.framerate;
 		FlxG.updateFramerate = ClientPrefs.data.framerate;
-	}
-
-	// 毛玻璃开关切换后重铺当前界面所有卡片贴图(整state重建最省事且无残留)
-	function onChangeFrostUI()
-	{
-		MusicBeatState.switchState(new OptionsState());
 	}
 
 	function onChangeFrameCompensation()
