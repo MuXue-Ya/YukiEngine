@@ -2,6 +2,7 @@ package debug;
 
 import backend.PerfProbe;
 import backend.Paths;
+import backend.ClientPrefs;
 import flixel.FlxG;
 import ui.md3.MD3Theme;
 import openfl.display.Bitmap;
@@ -71,6 +72,7 @@ class FPSCounter extends Sprite
 	var cardW:Int = 0;
 	var cardH:Int = 0;
 	var themeSig:String = '';
+	var cfgSig:String = '';
 
 	public function new(x:Float = 10, y:Float = 10, color:Int = 0xFFFFFF)
 	{
@@ -108,7 +110,7 @@ class FPSCounter extends Sprite
 		var h:Int = Std.int(PAD + 24 + LINE_H * 3 + 16 + PAD * 0.6);
 		cardW = w;
 		cardH = h;
-		card = new Bitmap(makeCard(w, h));
+		card = new Bitmap(makeCard(w, h, true));
 		addChild(card);
 		addChild(fpsText);
 		addChild(lowText);
@@ -119,30 +121,184 @@ class FPSCounter extends Sprite
 		#if mobile
 		setScale();
 		#end
+		applyPrefs();
 	}
 
-	/** 猫爪软糖风格底卡: 奶油面板 + 粉色描边 + 猫爪印 */
-	function makeCard(w:Int, h:Int):openfl.display.BitmapData
+	/** 应用「设置 → FPS 专区」里的显示项目/透明度/位置配置。 */
+	public function applyPrefs():Void
+	{
+		if (ClientPrefs.data == null) return;
+		var op:Float = ClientPrefs.data.fpsOpacity;
+		if (Math.isNaN(op)) op = 0.85;
+		if (op < 0.1) op = 0.1;
+		else if (op > 1) op = 1;
+		alpha = op;
+		layoutPanel();
+		applyPosition();
+	}
+
+	function layoutPanel():Void
+	{
+		if (ClientPrefs.data == null) return;
+		var d = ClientPrefs.data;
+		var any:Bool = false;
+		var maxW:Float = 0;
+		var y:Float = PAD;
+
+		fpsText.visible = d.fpsShowRate;
+		if (d.fpsShowRate)
+		{
+			fpsText.x = PAD;
+			fpsText.y = PAD - 3;
+			any = true;
+			if (fpsText.width > maxW) maxW = fpsText.width;
+			y = PAD + 24;
+		}
+		lowText.visible = d.fpsShowFrameTime;
+		if (d.fpsShowFrameTime)
+		{
+			lowText.x = PAD;
+			lowText.y = y;
+			any = true;
+			if (lowText.width > maxW) maxW = lowText.width;
+			y += LINE_H;
+		}
+		memText.visible = d.fpsShowMemory;
+		if (d.fpsShowMemory)
+		{
+			memText.x = PAD;
+			memText.y = y;
+			any = true;
+			if (memText.width > maxW) maxW = memText.width;
+			y += LINE_H;
+		}
+		gcText.visible = d.fpsShowGC;
+		if (d.fpsShowGC)
+		{
+			gcText.x = PAD;
+			gcText.y = y;
+			any = true;
+			if (gcText.width > maxW) maxW = gcText.width;
+			y += LINE_H;
+		}
+		verText.visible = d.fpsShowVersion;
+		if (d.fpsShowVersion)
+		{
+			verText.x = PAD;
+			verText.y = y;
+			any = true;
+			if (verText.width > maxW) maxW = verText.width;
+			y += LINE_H;
+		}
+
+		var showPaw:Bool = d.fpsShowPaw;
+		var w:Int;
+		var h:Int;
+		if (!any)
+		{
+			w = showPaw ? 64 : 32;
+			h = showPaw ? 52 : 32;
+		}
+		else
+		{
+			w = Std.int(maxW) + PAD * 2 + (showPaw ? 36 : 0);
+			var minW:Int = showPaw ? 200 : 160;
+			if (w < minW) w = minW;
+			h = Std.int(y + 6);
+			if (h < 36) h = 36;
+		}
+
+		var sig:String = w + 'x' + h + '|' + (showPaw ? '1' : '0');
+		if (card != null && (cardW != w || cardH != h || cfgSig != sig))
+		{
+			cardW = w;
+			cardH = h;
+			cfgSig = sig;
+			card.bitmapData = makeCard(w, h, showPaw);
+		}
+		if (card != null) card.visible = d.fpsBackground && (any || showPaw);
+	}
+
+	function applyPosition():Void
+	{
+		if (ClientPrefs.data == null || cardW <= 0 || cardH <= 0) return;
+		var d = ClientPrefs.data;
+		var sx:Float = scaleX > 0 ? scaleX : 1;
+		var sy:Float = scaleY > 0 ? scaleY : 1;
+		var sw:Float = FlxG.width;
+		var sh:Float = FlxG.height;
+		try
+		{
+			if (FlxG.stage != null && FlxG.stage.window != null)
+			{
+				sw = FlxG.stage.window.width;
+				sh = FlxG.stage.window.height;
+			}
+			else if (FlxG.stage != null)
+			{
+				sw = FlxG.stage.stageWidth;
+				sh = FlxG.stage.stageHeight;
+			}
+		}
+		catch (e:Dynamic) {}
+
+		var cw:Float = cardW * sx;
+		var ch:Float = cardH * sy;
+		var margin:Float = 10;
+		var topM:Float = 3;
+		#if ios
+		margin += 50;
+		#end
+		var px:Float = margin;
+		var py:Float = topM;
+		switch (d.fpsPosition)
+		{
+			case '右上':
+				px = sw - cw - 10;
+			case '左下':
+				px = margin;
+				py = sh - ch - 10;
+			case '右下':
+				px = sw - cw - 10;
+				py = sh - ch - 10;
+			case '顶部居中':
+				px = (sw - cw) * 0.5;
+			case '底部居中':
+				px = (sw - cw) * 0.5;
+				py = sh - ch - 10;
+			default:
+				px = margin;
+				py = topM;
+		}
+		x = px + d.fpsOffsetX * sx;
+		y = py + d.fpsOffsetY * sy;
+	}
+
+	/** 猫爪软糖风格底卡: 奶油面板 + 粉色描边 + 可选猫爪印 */
+	function makeCard(w:Int, h:Int, showPaw:Bool):openfl.display.BitmapData
 	{
 		if (w < 8) w = 8;
 		if (h < 8) h = 8;
 		var bd = new openfl.display.BitmapData(w, h, true, 0x00000000);
 		var shape = new openfl.display.Shape();
-		shape.graphics.beginFill(MD3Theme.surfaceContainer & 0xFFFFFF, 0.85);
+		shape.graphics.beginFill(MD3Theme.surfaceContainer & 0xFFFFFF, 1.0);
 		shape.graphics.drawRoundRect(0, 0, w, h, 22, 22);
 		shape.graphics.endFill();
 		shape.graphics.lineStyle(2, MD3Theme.outline, 0.95);
 		shape.graphics.drawRoundRect(1, 1, w - 2, h - 2, 22, 22);
 		shape.graphics.endFill();
-		var cx:Float = w - 26;
-		var cy:Float = 24;
-		shape.graphics.beginFill(MD3Theme.primary, 0.95);
-		shape.graphics.drawEllipse(cx - 7, cy - 2, 14, 10);
-		shape.graphics.drawCircle(cx - 8, cy - 7, 3.2);
-		shape.graphics.drawCircle(cx - 3, cy - 10, 3.2);
-		shape.graphics.drawCircle(cx + 3, cy - 10, 3.2);
-		shape.graphics.drawCircle(cx + 8, cy - 7, 3.2);
-		shape.graphics.endFill();
+		if (showPaw)
+		{
+			var cx:Float = w - 26;
+			var cy:Float = 24;
+			shape.graphics.beginFill(MD3Theme.primary, 0.95);
+			shape.graphics.drawEllipse(cx - 7, cy - 2, 14, 10);
+			shape.graphics.drawCircle(cx - 8, cy - 7, 3.2);
+			shape.graphics.drawCircle(cx - 3, cy - 10, 3.2);
+			shape.graphics.drawCircle(cx + 3, cy - 10, 3.2);
+			shape.graphics.drawCircle(cx + 8, cy - 7, 3.2);
+			shape.graphics.endFill();
+		}
 		bd.draw(shape, null, null, null, null, true);
 		return bd;
 	}
@@ -154,7 +310,7 @@ class FPSCounter extends Sprite
 		themeSig = sig;
 		baseColor = MD3Theme.onSurface;
 		if (card != null && cardW > 0 && cardH > 0)
-			card.bitmapData = makeCard(cardW, cardH);
+			card.bitmapData = makeCard(cardW, cardH, ClientPrefs.data == null || ClientPrefs.data.fpsShowPaw);
 	}
 
 	function mkText(fmt:TextFormat, text:String, x:Float, y:Float):TextField
@@ -204,6 +360,7 @@ class FPSCounter extends Sprite
 			updateTexts();
 		}
 		#if mobile setScale(); #end
+		applyPosition();
 	}
 
 	public dynamic function updateText():Void { // so people can override it in hscript
