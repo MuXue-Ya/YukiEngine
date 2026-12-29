@@ -2521,10 +2521,13 @@ class PlayState extends MusicBeatState
 		updateIconsPosition();
 		updateIconsSquashFx(elapsed);
 
-		// 平滑血条追踪(smoothHealthBar 脚本公式移植; ratio 超出部分由 Bar.bound 兜住, 此处仅防除零/NaN)
+		// 平滑血条追踪: 普通模式沿用 smoothHealthBar 脚本公式; 对手模式血量可降到 0 以下,
+		// 负的 health/smoothHealth 会把显示值反向推高到满条, 改用 Seiun 的显示血量线性收敛
 		if (smoothHealthOn)
 		{
-			if (smoothHealth <= 0.001 || Math.isNaN(smoothHealth)) smoothHealth = health;
+			if (ClientPrefs.data.scriptFeaturesOpponentMode || health <= 0)
+				smoothHealth += (health - smoothHealth) * Math.min(1, elapsed * 8 * playbackRate);
+			else if (smoothHealth <= 0.001 || Math.isNaN(smoothHealth)) smoothHealth = health;
 			else smoothHealth = FlxMath.lerp(smoothHealth, health, (health / smoothHealth) * (elapsed * 8) * playbackRate);
 		}
 
