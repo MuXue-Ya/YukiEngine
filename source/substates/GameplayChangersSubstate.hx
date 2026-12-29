@@ -102,10 +102,10 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		optionsArray.push(option);
 
 		optionsArray.push(new GameplayOption('Instakill on Miss', 'instakill', 'bool', false));
+		optionsArray.push(new GameplayOption('Opponent Push', 'opponentpush', 'bool', false));
 		optionsArray.push(new GameplayOption('Practice Mode', 'practice', 'bool', false));
 		optionsArray.push(new GameplayOption('Botplay', 'botplay', 'bool', false));
 		optionsArray.push(new GameplayOption('Smooth Health Bar', 'smoothhealth', 'bool', true));
-		optionsArray.push(new GameplayOption('Opponent Push', 'opponentpush', 'bool', false));
 	}
 
 	public function getOptionByName(name:String)
@@ -136,6 +136,63 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 			case 'Opponent Push': '对手推条';
 			default: name;
 		}
+	}
+
+	function getDesc(name:String):String
+	{
+		return switch (name)
+		{
+			case 'Scroll Type': '多倍流速 / 固定像素';
+			case 'Scroll Speed': '音符下落速度';
+			case 'Playback Rate': '歌曲与谱面同步变速';
+			case 'Health Gain Multiplier': '命中音符时的回血量';
+			case 'Health Loss Multiplier': '失误与 miss 的扣血量';
+			case 'Instakill on Miss': 'miss 一次立即失败';
+			case 'Opponent Push': '对手命中时推动血条';
+			case 'Practice Mode': '失败不结束，可继续练习';
+			case 'Botplay': '自动完成所有音符';
+			case 'Smooth Health Bar': '血条数值平滑过渡';
+			default: '';
+		}
+	}
+
+	function getBadgeGlyph(name:String):String
+	{
+		return switch (name)
+		{
+			case 'Scroll Type': '类';
+			case 'Scroll Speed': '速';
+			case 'Playback Rate': '回';
+			case 'Health Gain Multiplier': '血';
+			case 'Health Loss Multiplier': '损';
+			case 'Instakill on Miss': '杀';
+			case 'Opponent Push': '推';
+			case 'Practice Mode': '练';
+			case 'Botplay': '喵';
+			case 'Smooth Health Bar': '滑';
+			default: '?';
+		}
+	}
+
+	function getBadgeAccent(name:String):Int
+	{
+		if (name == 'Scroll Type' || name == 'Scroll Speed' || name == 'Playback Rate') return MD3Theme.primary;
+		if (name == 'Health Gain Multiplier' || name == 'Health Loss Multiplier' || name == 'Instakill on Miss' || name == 'Opponent Push') return MD3Theme.secondary;
+		return MD3Theme.tertiary;
+	}
+
+	function getBadgeSoft(name:String):Int
+	{
+		if (name == 'Scroll Type' || name == 'Scroll Speed' || name == 'Playback Rate') return MD3Theme.primaryContainer;
+		if (name == 'Health Gain Multiplier' || name == 'Health Loss Multiplier' || name == 'Instakill on Miss' || name == 'Opponent Push') return MD3Theme.secondaryContainer;
+		return MD3Theme.tertiaryContainer;
+	}
+
+	function getBadgeGlyphColor(name:String):Int
+	{
+		if (name == 'Scroll Type' || name == 'Scroll Speed' || name == 'Playback Rate') return MD3Theme.onPrimaryContainer;
+		if (name == 'Health Gain Multiplier' || name == 'Health Loss Multiplier' || name == 'Instakill on Miss' || name == 'Opponent Push') return MD3Theme.onSecondaryContainer;
+		return MD3Theme.onTertiaryContainer;
 	}
 
 	public function new()
@@ -172,26 +229,57 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 		getOptions();
 
+		var cardW:Float = 584;
+		var cardH:Float = 92;
+		var gapX:Float = 24;
+		var gapY:Float = 8;
+		var startX:Float = 44;
+		var startY:Float = 118;
+
 		for (i in 0...optionsArray.length)
 		{
 			var opt:GameplayOption = optionsArray[i];
-			var cy:Float = 92 + i * 58;
+			var colIdx:Int = i % 2;
+			var rowIdx:Int = Std.int(i / 2);
+			var cx:Float = startX + colIdx * (cardW + gapX);
+			var cy:Float = startY + rowIdx * (cardH + gapY);
 
-			var card:FlxSprite = new FlxSprite(36, cy);
-			card.pixels = FrostPanel.skin(FlxG.width - 72, 48, 14);
+			var card:FlxSprite = new FlxSprite(cx, cy);
+			card.pixels = FrostPanel.skin(Std.int(cardW), Std.int(cardH), 18);
 			card.color = MD3Theme.surfaceContainer;
 			add(card);
 			rowCards.push(card);
 
-			var label:FlxText = new FlxText(60, cy + 13, 0, getLabel(opt.name), 20);
-			label.setFormat(Paths.font('zhongwen.ttf'), 20, MD3Theme.onSurface);
+			// 贴纸徽章图标
+			var accent:Int = getBadgeAccent(opt.name);
+			var soft:Int = getBadgeSoft(opt.name);
+			var glyphCol:Int = getBadgeGlyphColor(opt.name);
+			var badgeBase:FlxSprite = new FlxSprite(cx + 16, cy + 22);
+			badgeBase.pixels = MD3Rounded.createBitmap(46, 46, 13);
+			badgeBase.color = accent;
+			add(badgeBase);
+			var badgePlate:FlxSprite = new FlxSprite(badgeBase.x + 3, badgeBase.y + 3);
+			badgePlate.pixels = MD3Rounded.createBitmap(40, 40, 10);
+			badgePlate.color = soft;
+			add(badgePlate);
+			var badgeTxt:FlxText = new FlxText(0, 0, 0, getBadgeGlyph(opt.name), 16);
+			badgeTxt.setFormat(Paths.font('zhongwen.ttf'), 16, glyphCol, CENTER);
+			badgeTxt.setPosition(badgeBase.x + (46 - badgeTxt.width) / 2, badgeBase.y + (46 - badgeTxt.height) / 2);
+			add(badgeTxt);
+
+			var label:FlxText = new FlxText(cx + 76, cy + 16, 0, getLabel(opt.name), 18);
+			label.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurface);
 			add(label);
 			rowLabels.push(label);
+
+			var desc:FlxText = new FlxText(cx + 76, cy + 48, 0, getDesc(opt.name), 11);
+			desc.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant);
+			add(desc);
 
 			if(opt.type == 'bool')
 			{
 				var optRef:GameplayOption = opt;
-				var sw:MD3Switch = new MD3Switch(FlxG.width - 36 - 12 - 64, cy + 8, opt.getValue() == true, function(v:Bool)
+				var sw:MD3Switch = new MD3Switch(cx + cardW - 12 - 64, cy + 29, opt.getValue() == true, function(v:Bool)
 				{
 					optRef.setValue(v);
 					optRef.change();
@@ -206,12 +294,17 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 			else
 			{
 				rowSwitches.push(null);	// 平行数组占位: 保证 rowSwitches[i] 与 optionsArray[i] 严格对应(修复开关视觉错刷)
-				var valT:FlxText = new FlxText(FlxG.width - 420, cy + 13, 270, '', 18);
-				valT.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurfaceVariant, RIGHT);
-				add(valT);
-				rowValues.push(valT);
+				var decR:FlxSprite = new FlxSprite(cx + cardW - 12 - 40, cy + 26);
+				decR.pixels = MD3Rounded.createBitmap(40, 40, 12);
+				decR.color = MD3Theme.primaryContainer;
+				add(decR);
+				var decRText:FlxText = new FlxText(0, 0, 0, '>', 14);
+				decRText.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onPrimaryContainer, CENTER);
+				decRText.setPosition(decR.x + (40 - decRText.width) / 2, decR.y + 10);
+				add(decRText);
+				rowDecR.push(decR);
 
-				var decL:FlxSprite = new FlxSprite(FlxG.width - 136, cy + 4);
+				var decL:FlxSprite = new FlxSprite(decR.x - 8 - 40, cy + 26);
 				decL.pixels = MD3Rounded.createBitmap(40, 40, 12);
 				decL.color = MD3Theme.primaryContainer;
 				add(decL);
@@ -221,15 +314,10 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 				add(decLText);
 				rowDecL.push(decL);
 
-				var decR:FlxSprite = new FlxSprite(FlxG.width - 88, cy + 4);
-				decR.pixels = MD3Rounded.createBitmap(40, 40, 12);
-				decR.color = MD3Theme.primaryContainer;
-				add(decR);
-				var decRText:FlxText = new FlxText(0, 0, 0, '>', 14);
-				decRText.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onPrimaryContainer, CENTER);
-				decRText.setPosition(decR.x + (40 - decRText.width) / 2, decR.y + 10);
-				add(decRText);
-				rowDecR.push(decR);
+				var valT:FlxText = new FlxText(decL.x - 192, cy + 32, 180, '', 18);
+				valT.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurfaceVariant, RIGHT);
+				add(valT);
+				rowValues.push(valT);
 
 				updateTextFrom(opt);
 			}
