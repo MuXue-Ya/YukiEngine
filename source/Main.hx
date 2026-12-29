@@ -111,21 +111,20 @@ class Main extends Sprite
 		#end
 
 		#if mobile
-
 		FlxG.signals.preUpdate.add(function()
 		{
 			MobileUtil.updateInputMethod();
 		});
+		#end
 
 		// 性能探测点: 默认关闭(只保留崩溃处理器写 crash/*.txt), 关闭时不注册每帧信号
 		backend.PerfProbe.init();
 		// 信号常驻注册: onXxx 内部会按 enabled 早退, 开销只有一次函数调用;
-		// 这样设置里随时可以打开「性能诊断」而不必重启游戏
+		// 这样设置里随时可以打开「性能诊断」而不必重启游戏(桌面端同样生效)
 		FlxG.signals.preUpdate.add(function() { backend.PerfProbe.onPreUpdate(); });
 		FlxG.signals.postUpdate.add(function() { backend.PerfProbe.onPostUpdate(); });
 		FlxG.signals.preDraw.add(function() { backend.PerfProbe.onPreDraw(); });
 		FlxG.signals.postDraw.add(function() { backend.PerfProbe.onPostDraw(); });
-		#end
 
 		if (stage != null)
 		{

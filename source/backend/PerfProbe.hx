@@ -128,12 +128,13 @@ class PerfProbe
 		for (i in 0...phaseSum.length) { phaseSum[i] = 0; phaseMax[i] = 0; }
 		peakResidentNotes = 0;
 		peakUnspawnNotes = 0;
-		#if (sys && mobile)
+		#if sys
 		try
 		{
-			var dir:String = mobile.backend.StorageSystem.getDirectory() + '/debug';
+			var baseDir:String = mobile.backend.StorageSystem.getDirectory();
+			var dir:String = haxe.io.Path.join([baseDir, 'debug']);
 			if (!FileSystem.exists(dir)) FileSystem.createDirectory(dir);
-			filePath = dir + '/perf_log.md';
+			filePath = haxe.io.Path.join([dir, 'perf_log.md']);
 			File.saveContent(filePath, '');	// 每次启动重建, 一份日志对应一次运行
 			fileHead = [];
 			fileHead.push('# YukiEngine 性能日志');
@@ -552,7 +553,7 @@ class PerfProbe
 	public static function loadMark(label:String):Void
 	{
 		if (!enabled) return;
-		#if (sys && mobile)
+		#if sys
 		var now:Float = Timer.stamp() * 1000;
 		if (loadMarkT0 <= 0) loadMarkT0 = now;
 		pushMdRow('flow', ['+' + r1(now - loadMarkT0) + 'ms', '进歌', label]);
@@ -672,7 +673,7 @@ class PerfProbe
 
 	static function flush():Void
 	{
-		#if (sys && mobile)
+		#if sys
 		if (filePath == null || !mdDirty) return;
 		#if cpp
 		var h0:Float = heapMB();
