@@ -83,15 +83,19 @@ class CreditsState extends MusicBeatState
 
 		persistentUpdate = true;
 
-		// ===== 名单(与原版一致) =====
+		// ===== YukiEngine 制作组永远放最前面（即使有 mod 名单） =====
+		creditsStuff.push(['YukiEngine 制作组']);
+		creditsStuff.push(['慕雪',				'',					'YukiEngine 移植作者\n策划 / 程序 / UI 设计',	'https://github.com/MuXue-Ya/YukiEngine',	'CBA7F6']);
+		creditsStuff.push(['DeepSeek',			'',					'AI 编程助手\n代码与性能优化协助',			'',											'4D6BFE']);
+		creditsStuff.push(['GPT',				'',					'AI 编程助手\n代码与界面方案协助',			'',											'10A37F']);
+		creditsStuff.push(['']);
+
+		// ===== 模组制作名单 =====
 		#if MODS_ALLOWED
 		for (mod in Mods.parseList().enabled) pushModCreditsToList(mod);
 		#end
 
 		var defaultList:Array<Array<String>> = [ //名称 - 图标名 - 职责 - 链接 - 主题色
-			['YukiEngine 制作组'],
-			['慕雪',				'',					'YukiEngine 移植作者\n策划 / 程序 / UI 设计',	'https://github.com/MuXue-Ya/YukiEngine',	'CBA7F6'],
-			[''],
 			['FNF 手机移植团队'],
 			['StarNova',		'starnova',		'手机移植版主程序',		'https://youtube.com/@starnovaoficial', 		'AA4060'],
 			['FNF BR',				'fnfbr',			'手机移植版主程序',						 'https://youtube.com/@fnf-br',		'A2DCF8'],
