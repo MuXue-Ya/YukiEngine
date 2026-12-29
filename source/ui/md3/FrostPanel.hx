@@ -5,8 +5,8 @@ package ui.md3;
  */
 class FrostPanel
 {
-	public static inline var CARD_ALPHA:Float = 1.0;
-	public static inline var SHADE_ALPHA:Float = 0.98;
+	public static inline var CARD_ALPHA:Float = 0.93;
+	public static inline var SHADE_ALPHA:Float = 0.90;
 
 	public static function skin(w:Float, h:Float, radius:Float):openfl.display.BitmapData
 	{
@@ -15,7 +15,7 @@ class FrostPanel
 
 	public static function cardAlpha(base:Float = 1.0):Float
 	{
-		return Math.max(0, Math.min(1, base));
+		return Math.max(0, Math.min(1, base)) * CARD_ALPHA;
 	}
 
 	public static function shadeAlpha(base:Float = 0.65):Float
