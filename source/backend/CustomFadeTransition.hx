@@ -1,9 +1,7 @@
 package backend;
 
-import ui.md3.MD3Rounded;
-import ui.md3.MD3Theme;
 
-/** 主题表面淡化与转场层轻缩放；业务状态在遮罩完全覆盖后切换。 */
+/** 简洁黑场淡入淡出；业务状态在黑场完全覆盖后切换。 */
 class CustomFadeTransition extends MusicBeatSubstate
 {
 	public static var finishCallback:Void->Void;
@@ -12,9 +10,6 @@ class CustomFadeTransition extends MusicBeatSubstate
 	var isTransIn:Bool;
 	var transCam:FlxCamera;
 	var wash:FlxSprite;
-	var accent:FlxSprite;
-	var sparkleL:FlxSprite;
-	var sparkleR:FlxSprite;
 	var duration:Float;
 	var elapsedTime:Float = 0;
 	var completed:Bool = false;
@@ -32,25 +27,9 @@ class CustomFadeTransition extends MusicBeatSubstate
 	override function create():Void
 	{
 		ensureCamera();
-		wash = new FlxSprite().makeGraphic(1, 1, MD3Theme.surface);
+		wash = new FlxSprite().makeGraphic(1, 1, 0xFF000000);
 		wash.scrollFactor.set();
 		add(wash);
-
-		accent = new FlxSprite();
-		accent.pixels = MD3Rounded.createBitmap(96, 8, 4);
-		accent.color = MD3Theme.primary;
-		accent.scrollFactor.set();
-		add(accent);
-		sparkleL = new FlxSprite();
-		sparkleL.pixels = MD3Rounded.createIconSparkle(24, 2);
-		sparkleL.color = MD3Theme.secondary;
-		sparkleL.scrollFactor.set();
-		add(sparkleL);
-		sparkleR = new FlxSprite();
-		sparkleR.pixels = MD3Rounded.createIconSparkle(16, 2);
-		sparkleR.color = MD3Theme.tertiary;
-		sparkleR.scrollFactor.set();
-		add(sparkleR);
 
 		refreshVisuals(0);
 		super.create();
@@ -84,18 +63,6 @@ class CustomFadeTransition extends MusicBeatSubstate
 			wash.updateHitbox();
 			wash.screenCenter();
 		}
-
-		// Scale the small transition motif while all game/HUD camera transforms stay owned by their scenes.
-		var scale:Float = 0.94 + 0.06 * coverage + Math.sin(progress * Math.PI) * 0.025;
-		accent.scale.set(scale, 1);
-		accent.alpha = coverage;
-		accent.setPosition((FlxG.width - accent.width) * 0.5, FlxG.height * 0.5 - 4);
-		sparkleL.scale.set(scale, scale);
-		sparkleL.alpha = coverage;
-		sparkleL.setPosition(FlxG.width * 0.5 - 88, FlxG.height * 0.5 - 12);
-		sparkleR.scale.set(scale, scale);
-		sparkleR.alpha = coverage;
-		sparkleR.setPosition(FlxG.width * 0.5 + 66, FlxG.height * 0.5 - 24);
 	}
 
 	override function update(elapsed:Float):Void
