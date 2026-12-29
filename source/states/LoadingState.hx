@@ -163,9 +163,7 @@ class LoadingState extends MusicBeatState
 		if (stopMusic && FlxG.sound.music != null)
 			FlxG.sound.music.stop();
 
-		// LoadingState is the only loading UI; do not show CustomFadeTransition on either side of this switch.
-		FlxTransitionableState.skipNextTransIn = true;
-		FlxTransitionableState.skipNextTransOut = true;
+		// 正常走完整转场：让 LoadingState 的淡出和目标界面的淡入都播放完
 		MusicBeatState.switchState(target);
 	}
 	
@@ -182,8 +180,6 @@ class LoadingState extends MusicBeatState
 	inline static public function loadAndSwitchState(target:FlxState, stopMusic = false)
 	{
 		var nextState:FlxState = getNextState(target, stopMusic);
-		if (Std.isOfType(nextState, LoadingState))
-			FlxTransitionableState.skipNextTransIn = true;
 		MusicBeatState.switchState(nextState);
 	}
 	
