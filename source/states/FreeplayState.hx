@@ -56,6 +56,7 @@ class FreeplayState extends MusicBeatState
 	var rowIconBases:Array<FlxSprite> = [];
 	var rowIconPlates:Array<FlxSprite> = [];
 	var rowIconSprites:Array<FlxSprite> = [];
+	var rowOutlines:Array<FlxSprite> = [];
 	var _lastVisibles:Array<Int> = [];
 
 	// 详情面板
@@ -229,6 +230,15 @@ class FreeplayState extends MusicBeatState
 		for (i in 0...songs.length)
 		{
 			var cy:Float = listY + i * (rowH + rowGap);
+
+			// 选中高亮描边: 放在卡片后面, 只露出 2px 的粉色边
+			var outline:FlxSprite = new FlxSprite(listX - 2, cy - 2);
+			outline.pixels = FrostPanel.skin(rowW + 4, rowH + 4, 16);
+			outline.color = MD3Theme.primary;
+			outline.alpha = 0;
+			outline.visible = outline.active = false;
+			add(outline);
+			rowOutlines.push(outline);
 
 			var card:FlxSprite = new FlxSprite(listX, cy);
 			card.pixels = FrostPanel.skin(rowW, rowH, 14);
@@ -909,6 +919,7 @@ class FreeplayState extends MusicBeatState
 				continue;
 			}
 			cards[i].y = cy;
+			if (rowOutlines[i] != null) rowOutlines[i].y = cy - 2;
 			nameTexts[i].y = cy + 7;
 			rowSubTexts[i].y = cy + 31;
 			bestTexts[i].y = cy + 9;
@@ -949,6 +960,7 @@ class FreeplayState extends MusicBeatState
 				rowIconPlates[i].alpha = k;
 				rowIconSprites[i].alpha = k;
 			}
+			if (rowOutlines[i] != null) rowOutlines[i].alpha = sel ? k : 0;
 		}
 	}
 
@@ -962,6 +974,7 @@ class FreeplayState extends MusicBeatState
 			rowDelay[i] = Math.abs(i - curSelected) * 0.025;
 		}
 		cards[i].visible = cards[i].active = v;
+		if (rowOutlines[i] != null) rowOutlines[i].visible = rowOutlines[i].active = v;
 		nameTexts[i].visible = nameTexts[i].active = v;
 		rowSubTexts[i].visible = rowSubTexts[i].active = v;
 		bestTexts[i].visible = bestTexts[i].active = v;
