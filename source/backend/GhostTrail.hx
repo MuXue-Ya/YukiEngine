@@ -43,7 +43,9 @@ class GhostTrail
 	public static function onPlayerSing(char:Character, lane:Int):Void
 	{
 		if (!enabled || char == null || !char.exists) return;
-		spawnFor(char, 'boyfriend', lane);
+		var groupKey:String = (PlayState.instance != null && char == PlayState.instance.gf) ? 'gf'
+			: ((PlayState.instance != null && char == PlayState.instance.dad) ? 'dad' : 'boyfriend');
+		spawnFor(char, groupKey, lane);
 	}
 
 	/** 对手命中(dad / gfNote 时为 gf) */
@@ -147,6 +149,7 @@ class GhostSprite extends FlxSprite
 	/** 用角色 imageFile 重建图集并应用上一个动作; 失败返回 false(与 Lua 加载失败兜底一致) */
 	public function setupFrom(char:Character, data:Array<Dynamic>):Bool
 	{
+		inPool = false;
 		// 帧集合复用: 与角色同图集时直接引用, 不重复解析
 		var needReload:Bool = (frames == null || frames != char.frames);
 		if (needReload && char.imageFile != null && char.imageFile.length > 0)

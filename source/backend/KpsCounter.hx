@@ -12,7 +12,7 @@ class KpsCounter extends FlxSpriteGroup
 {
 	public static inline var WIDTH:Int = 280;
 	public static inline var HEIGHT:Int = 96;
-	static inline var CELL_W:Int = 64;
+	static inline var CELL_W:Int = 70;
 	static inline var CELL_H:Int = 44;
 	static inline var GAP:Int = 8;
 	static inline var TRAIL_SPEED:Float = 120;
@@ -22,6 +22,8 @@ class KpsCounter extends FlxSpriteGroup
 
 	var keyTexts:Array<FlxText> = [];
 	var keyBgs:Array<FlxSprite> = [];
+	var keyBorders:Array<FlxSprite> = [];
+	var trailLayer:FlxSpriteGroup;
 	var counts:Array<Int> = [0, 0, 0, 0];
 	var heldNow:Array<Bool> = [false, false, false, false];
 	var laneFlash:Array<Float> = [0, 0, 0, 0];
@@ -42,14 +44,20 @@ class KpsCounter extends FlxSpriteGroup
 		var offset = ClientPrefs.data.kpsCounterOffset;
 		x = FlxG.width - WIDTH - 16 + (offset != null && offset.length >= 2 ? offset[0] : 0);
 		y = FlxG.height - HEIGHT - 76 + (offset != null && offset.length >= 2 ? offset[1] : 0);
+		alpha = Math.max(0.25, Math.min(1.0, ClientPrefs.data.scriptFeaturesKpsOpacity));
 		scrollFactor.set();
+		trailLayer = new FlxSpriteGroup();
+		add(trailLayer);
 
 		for (lane in 0...4)
 		{
-			var left:Float = lane * (CELL_W + GAP);
-			var card:FlxSprite = new FlxSprite(left, 0);
-			card.pixels = MD3Rounded.createBitmap(CELL_W, CELL_H, MD3Theme.CORNER_SM);
-			card.color = MD3Theme.surfaceContainerHigh;
+			var left:Float = lane * CELL_W;
+			var border:FlxSprite = new FlxSprite(left, 0);
+			border.makeGraphic(CELL_W, CELL_H, MD3Theme.outline);
+			add(border);
+			keyBorders.push(border);
+			var card:FlxSprite = new FlxSprite(left + 1, 1);
+			card.makeGraphic(CELL_W - 2, CELL_H - 2, MD3Theme.surfaceContainerHigh);
 			add(card);
 			keyBgs.push(card);
 			var text:FlxText = new FlxText(left + 4, 0, CELL_W - 8, LABELS[lane] + '\n0', 14);
@@ -98,26 +106,39 @@ class KpsCounter extends FlxSpriteGroup
 	function spawnTrail(lane:Int):FlxSprite
 	{
 		var laneTrails = trails[lane];
-		if (laneTrails.length >= MAX_TRAILS) removeTrail(lane, laneTrails[0]);
-		var trail:FlxSprite = new FlxSprite(keyBgs[lane].x - x + 12, keyBgs[lane].y - y);
-		trail.pixels = MD3Rounded.createBitmap(CELL_W - 24, 8, 4);
+		while (laneTrails.length >= MAX_TRAILS) removeTrail(lane, laneTrails[0]);
+		var trail:FlxSprite = new FlxSprite(keyBgs[lane].x + 8, keyBgs[lane].y + keyBgs[lane].height);
+		trail.makeGraphic(CELL_W - 16, 8, MD3Theme.secondary);
 		trail.alpha = 0.9;
-		add(trail);
+		trailLayer.add(trail);
 		laneTrails.push(trail);
 		return trail;
+	}
+
+	function clearDetachedTrails(lane:Int):Void
+	{
+		var laneTrails:Array<FlxSprite> = trails[lane];
+		var index:Int = laneTrails.length;
+		while (index > 0)
+		{
+			var trail:FlxSprite = laneTrails[--index];
+			if (trail != growing[lane]) removeTrail(lane, trail);
+		}
 	}
 
 	function removeTrail(lane:Int, trail:FlxSprite):Void
 	{
 		trails[lane].remove(trail);
 		fadeRemaining.remove(trail);
-		remove(trail, true);
+		trailLayer.remove(trail, true);
 		trail.destroy();
 	}
 
 	override function update(elapsed:Float):Void
 	{
 		super.update(elapsed);
+		var desiredAlpha:Float = Math.max(0.25, Math.min(1.0, ClientPrefs.data.scriptFeaturesKpsOpacity));
+		if (alpha != desiredAlpha) alpha = desiredAlpha;
 		if (previewOnly) return;
 		var now:Int = FlxG.game.ticks;
 		while (recent.length > 0 && now - recent[0] > 1000) recent.shift();
@@ -129,7 +150,11 @@ class KpsCounter extends FlxSpriteGroup
 
 		for (lane in 0...4)
 		{
-			if (heldNow[lane] && growing[lane] == null) growing[lane] = spawnTrail(lane);
+			if (heldNow[lane] && growing[lane] == null)
+			{
+				clearDetachedTrails(lane);
+				growing[lane] = spawnTrail(lane);
+			}
 			if (!heldNow[lane] && growing[lane] != null)
 			{
 				fadeRemaining.set(growing[lane], TRAIL_FADE);
@@ -140,7 +165,7 @@ class KpsCounter extends FlxSpriteGroup
 			{
 				active.scale.y = Math.min(FlxG.height / 8, active.scale.y + elapsed * TRAIL_SPEED / 8);
 				active.updateHitbox();
-				active.setPosition(keyBgs[lane].x + 12, keyBgs[lane].y - active.height);
+				active.setPosition(keyBgs[lane].x + 8, keyBgs[lane].y + keyBgs[lane].height - active.height);
 			}
 
 			// Detached trails keep their own fade while a new press starts another trail.
@@ -154,14 +179,15 @@ class KpsCounter extends FlxSpriteGroup
 				else
 				{
 					fadeRemaining.set(trail, remaining);
-					trail.y -= elapsed * TRAIL_SPEED * 2;
+					trail.y -= elapsed * TRAIL_SPEED;
 					trail.alpha = 0.9 * remaining / TRAIL_FADE;
 				}
 			}
 
 			laneFlash[lane] = Math.max(0, laneFlash[lane] - elapsed);
 			var highlighted:Bool = heldNow[lane] || laneFlash[lane] > 0;
-			keyBgs[lane].color = highlighted ? MD3Theme.tertiaryContainer : MD3Theme.surfaceContainerHigh;
+			keyBorders[lane].color = highlighted ? MD3Theme.tertiary : MD3Theme.outline;
+			keyBgs[lane].color = highlighted ? MD3Theme.tertiary : MD3Theme.surfaceContainerHigh;
 			keyTexts[lane].color = highlighted ? MD3Theme.onTertiaryContainer : MD3Theme.onSurface;
 		}
 	}

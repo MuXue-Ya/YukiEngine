@@ -358,6 +358,9 @@ class PlayState extends MusicBeatState
 	inline function controlledCharacter():Character
 		return ClientPrefs.data.scriptFeaturesOpponentMode ? dad : boyfriend;
 
+	public inline function gameOverSourceCharacter():Character
+		return controlledCharacter();
+
 	// ===== 异步判定: 单一音频时钟基准 =====
 	// 不再维护"两帧点插值": 每帧 songPosition 推进/软对齐之后记一个 (引擎时刻) 基准点,
 	// 按键到来时直接用"当前平滑歌曲时间 + 已流逝毫秒×回放速率 - 按下时刻距今毫秒×回放速率"算判定时刻。
@@ -3113,7 +3116,15 @@ class PlayState extends MusicBeatState
 			var ret:Dynamic = callOnScripts('onGameOver', null, true);
 			if(ret != LuaUtils.Function_Stop) {
 				FlxG.animationTimeScale = 1;
-				boyfriend.stunned = true;
+				var deathActor:Character = controlledCharacter();
+				if (deathActor != null) deathActor.stunned = true;
+				GameOverSubstate.deathSourceX = deathActor != null ? deathActor.getScreenPosition().x : boyfriend.getScreenPosition().x;
+				GameOverSubstate.deathSourceY = deathActor != null ? deathActor.getScreenPosition().y : boyfriend.getScreenPosition().y;
+				GameOverSubstate.deathSourceOffsetX = deathActor != null ? deathActor.positionArray[0] : boyfriend.positionArray[0];
+				GameOverSubstate.deathSourceOffsetY = deathActor != null ? deathActor.positionArray[1] : boyfriend.positionArray[1];
+				GameOverSubstate.deathSourceValid = true;
+				if (deathActor != null && ClientPrefs.data.scriptFeaturesOpponentMode)
+					GameOverSubstate.deathCharacterOverride = deathActor.curCharacter;
 				deathCounter++;
 
 				paused = true;
@@ -4559,7 +4570,7 @@ class PlayState extends MusicBeatState
 		var controlledChar:Character = controlledCharacter();
 		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
 			backend.GhostTrail.onPlayerSing(controlledChar, Std.int(Math.abs(note.noteData)));
-		if(cpuControlled && note.ignoreNote) return;
+		if(cpuControlled && note.ignoreNote && !(ClientPrefs.data.scriptFeaturesOpponentMode && note.hitCausesMiss)) return;
 
 		// 图标挤压: 接住箭头解除 miss 静止(lua goodNoteHit)
 		if (iconIsMissed) { iconIsMissed = false; startIconSquashByHp(0); startIconSquashByHp(1); }
@@ -4585,8 +4596,10 @@ class PlayState extends MusicBeatState
 			if(!note.noMissAnimation) {
 				switch(note.noteType) {
 					case 'Hurt Note': //Hurt note
-					if(controlledChar != null && controlledChar.animOffsets.exists('hurt')) {
-						controlledChar.playAnim('hurt', true);
+					var hurtAnim:String = controlledChar != null && controlledChar.animOffsets.exists('hurt') ? 'hurt'
+						: singAnimations[Std.int(Math.abs(Math.min(singAnimations.length - 1, note.noteData)))] + 'miss' + note.animSuffix;
+					if(controlledChar != null && controlledChar.animOffsets.exists(hurtAnim)) {
+						controlledChar.playAnim(hurtAnim, true);
 						controlledChar.specialAnim = true;
 						}
 				}
@@ -5359,8 +5372,10 @@ class PlayState extends MusicBeatState
 	public function playerDance():Void
 	{
 		var char:Character = controlledCharacter();
+		if (char == null || char.isAnimationNull()) return;
 		var anim:String = char.getAnimationName();
-		if(char.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration && anim.startsWith('sing') && !anim.endsWith('miss'))
+		if((char.isAnimationFinished() || char.holdTimer > Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration)
+			&& anim.startsWith('sing') && !anim.endsWith('miss'))
 			char.dance();
 	}
 

@@ -548,6 +548,12 @@ class OptionsState extends MusicBeatState
 			'scriptFeaturesGhostTrail', 'bool'));
 		ret.push(new Option('KPS 统计:', "打歌时在屏幕角落显示四键按键次数、每秒按键数(KPS)与总键数。",
 			'scriptFeaturesKpsCounter', 'bool'));
+		var kpsOpacity:Option = new Option('KPS 透明度:', '调整小键盘统计面板整体透明度。', 'scriptFeaturesKpsOpacity', 'float');
+		kpsOpacity.changeValue = 0.05;
+		kpsOpacity.minValue = 0.25;
+		kpsOpacity.maxValue = 1.0;
+		kpsOpacity.decimals = 2;
+		ret.push(kpsOpacity);
 		ret.push(new Option('空格动作:', "打歌中按空格键让玩家角色做一次当前动作(电脑键盘适用)。",
 			'scriptFeaturesSpaceAction', 'bool'));
 		ret.push(new Option('游玩对手谱面:', "直接操控屏幕左侧原对手的谱面；原玩家谱面自动播放，不镜像箭头方向。下一首歌生效。",

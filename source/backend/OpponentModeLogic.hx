@@ -18,7 +18,7 @@ class OpponentModeLogic
 		return !opponentMode ? originalPlayerSide : (songHasOpponentNotes ? !originalPlayerSide : true);
 
 	public static inline function healthDelta(normalDelta:Float, opponentMode:Bool):Float
-		return opponentMode ? -normalDelta : normalDelta;
+		return normalDelta;
 
 	public static inline function noteOnRightSide(noteMustPress:Bool, opponentMode:Bool, hasOpponentNotes:Bool):Bool
 		return opponentMode ? (hasOpponentNotes && !noteMustPress) : noteMustPress;

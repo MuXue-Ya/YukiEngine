@@ -22,6 +22,12 @@ class GameOverSubstate extends MusicBeatSubstate
 	public static var deathSoundName:String = 'fnf_loss_sfx';
 	public static var loopSoundName:String = 'gameOver';
 	public static var endSoundName:String = 'gameOverEnd';
+	public static var deathSourceX:Float = 0;
+	public static var deathSourceY:Float = 0;
+	public static var deathSourceOffsetX:Float = 0;
+	public static var deathSourceOffsetY:Float = 0;
+	public static var deathSourceValid:Bool = false;
+	public static var deathCharacterOverride:String = '';
 
 	public static var instance:GameOverSubstate;
 
@@ -30,6 +36,12 @@ class GameOverSubstate extends MusicBeatSubstate
 		deathSoundName = 'fnf_loss_sfx';
 		loopSoundName = 'gameOver';
 		endSoundName = 'gameOverEnd';
+		deathSourceX = 0;
+		deathSourceY = 0;
+		deathSourceOffsetX = 0;
+		deathSourceOffsetY = 0;
+		deathSourceValid = false;
+		deathCharacterOverride = '';
 
 		var _song = PlayState.SONG;
 		if(_song != null)
@@ -49,16 +61,26 @@ class GameOverSubstate extends MusicBeatSubstate
 
 		Conductor.songPosition = 0;
 
-		boyfriend = new Character(PlayState.instance.boyfriend.getScreenPosition().x, PlayState.instance.boyfriend.getScreenPosition().y, characterName, true);
-		boyfriend.x += boyfriend.positionArray[0] - PlayState.instance.boyfriend.positionArray[0];
-		boyfriend.y += boyfriend.positionArray[1] - PlayState.instance.boyfriend.positionArray[1];
+		var sourceX:Float = deathSourceValid ? deathSourceX : PlayState.instance.boyfriend.getScreenPosition().x;
+		var sourceY:Float = deathSourceValid ? deathSourceY : PlayState.instance.boyfriend.getScreenPosition().y;
+		var sourceOffsetX:Float = deathSourceValid ? deathSourceOffsetX : PlayState.instance.boyfriend.positionArray[0];
+		var sourceOffsetY:Float = deathSourceValid ? deathSourceOffsetY : PlayState.instance.boyfriend.positionArray[1];
+		var resolvedCharacter:String = (deathCharacterOverride != null && deathCharacterOverride.length > 0 && characterName == 'bf-dead')
+			? deathCharacterOverride : characterName;
+		boyfriend = new Character(sourceX, sourceY, resolvedCharacter, true);
+		boyfriend.x += boyfriend.positionArray[0] - sourceOffsetX;
+		boyfriend.y += boyfriend.positionArray[1] - sourceOffsetY;
 		add(boyfriend);
 
 		FlxG.sound.play(Paths.sound(deathSoundName));
 		FlxG.camera.scroll.set();
 		FlxG.camera.target = null;
 
-		boyfriend.playAnim('firstDeath');
+		var deathAnim:String = boyfriend.animOffsets.exists('firstDeath') ? 'firstDeath'
+			: (boyfriend.animOffsets.exists('death') ? 'death'
+			: (boyfriend.animOffsets.exists('singDOWNmiss') ? 'singDOWNmiss' : 'idle'));
+		deathIntroAnim = deathAnim;
+		boyfriend.playAnim(deathAnim);
 
 		camFollow = new FlxObject(0, 0, 1, 1);
 		camFollow.setPosition(boyfriend.getGraphicMidpoint().x + boyfriend.cameraPosition[0], boyfriend.getGraphicMidpoint().y + boyfriend.cameraPosition[1]);
@@ -77,6 +99,7 @@ class GameOverSubstate extends MusicBeatSubstate
 	}
 
 	public var startedDeath:Bool = false;
+	var deathIntroAnim:String = 'firstDeath';
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
@@ -108,10 +131,11 @@ class GameOverSubstate extends MusicBeatSubstate
 		
 		if (boyfriend.animation.curAnim != null)
 		{
-			if (boyfriend.animation.curAnim.name == 'firstDeath' && boyfriend.animation.curAnim.finished && startedDeath)
+			if (boyfriend.animation.curAnim.name == deathIntroAnim && boyfriend.animation.curAnim.finished && startedDeath
+				&& boyfriend.animOffsets.exists('deathLoop'))
 				boyfriend.playAnim('deathLoop');
 
-			if(boyfriend.animation.curAnim.name == 'firstDeath')
+			if(boyfriend.animation.curAnim.name == deathIntroAnim)
 			{
 				if(boyfriend.animation.curAnim.curFrame >= 12 && !moveCamera)
 				{
