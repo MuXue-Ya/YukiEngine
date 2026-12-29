@@ -128,7 +128,7 @@ class FPSCounter extends Sprite
 		if (h < 8) h = 8;
 		var bd = new openfl.display.BitmapData(w, h, true, 0x00000000);
 		var shape = new openfl.display.Shape();
-		shape.graphics.beginFill(MD3Theme.surfaceContainer & 0xFFFFFF, 1.0);
+		shape.graphics.beginFill(MD3Theme.surfaceContainer & 0xFFFFFF, 0.85);
 		shape.graphics.drawRoundRect(0, 0, w, h, 22, 22);
 		shape.graphics.endFill();
 		shape.graphics.lineStyle(2, MD3Theme.outline, 0.95);
