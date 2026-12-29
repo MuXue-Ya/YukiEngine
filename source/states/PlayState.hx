@@ -4306,7 +4306,7 @@ class PlayState extends MusicBeatState
 
 		// play miss animation on the character that owns this note.
 		var noteMustPress:Bool = note != null && note.mustPress;
-		var missBoyfriendSide:Bool = note == null ? !ClientPrefs.data.scriptFeaturesOpponentMode
+		var missBoyfriendSide:Bool = note == null ? ClientPrefs.data.scriptFeaturesOpponentMode
 			: backend.OpponentModeLogic.noteVocalIsBoyfriend(noteMustPress, ClientPrefs.data.scriptFeaturesOpponentMode);
 		var char:Character = missBoyfriendSide ? boyfriend : dad;
 		if((note != null && note.gfNote) || (SONG.notes[curSection] != null && SONG.notes[curSection].gfSection)) char = gf;

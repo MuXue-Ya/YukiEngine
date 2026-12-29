@@ -32,9 +32,9 @@ class OpponentModeLogic
 		return opponentMode ? (hasOpponentNotes && !noteMustPress) : noteMustPress;
 
 	public static inline function controlledNoteActorIsBoyfriend(opponentMode:Bool):Bool
-		return !opponentMode;
+		return opponentMode;
 
 	public static inline function noteVocalIsBoyfriend(noteMustPress:Bool, opponentMode:Bool):Bool
-		return opponentMode ? !noteMustPress : noteMustPress;
+		return noteMustPress;
 
 }

@@ -43,16 +43,25 @@ class GhostTrail
 	public static function onPlayerSing(char:Character, lane:Int):Void
 	{
 		if (!enabled || char == null || !char.exists) return;
-		var groupKey:String = (PlayState.instance != null && char == PlayState.instance.gf) ? 'gf'
-			: ((PlayState.instance != null && char == PlayState.instance.dad) ? 'dad' : 'boyfriend');
-		spawnFor(char, groupKey, lane);
+		spawnFor(char, groupFor(char), lane);
 	}
 
 	/** 对手命中(dad / gfNote 时为 gf) */
 	public static function onOpponentSing(char:Character, lane:Int):Void
 	{
 		if (!enabled || char == null || !char.exists) return;
-		spawnFor(char, char == PlayState.instance.gf ? 'gf' : 'dad', lane);
+		spawnFor(char, groupFor(char), lane);
+	}
+
+	static function groupFor(char:Character):String
+	{
+		var ps:PlayState = PlayState.instance;
+		if (ps != null)
+		{
+			if (char == ps.gf) return 'gf';
+			if (char == ps.boyfriend) return 'boyfriend';
+		}
+		return 'dad';
 	}
 
 	static function spawnFor(char:Character, groupKey:String, lane:Int):Void
@@ -60,16 +69,8 @@ class GhostTrail
 		var ps:PlayState = PlayState.instance;
 		if (ps == null || ps.endingSong) return;
 
-		// 1) 先对"上一个动作"出残影(原版: rows[key] 存在才出)
-		var prev:Array<Dynamic> = lastAnim.get(char);
-		if (prev != null)
-			spawnGhost(char, prev, groupKey);
-
-		// 2) 记录"当前动作"为下一根残影的素材(原版: frameName 去掉末尾 3 位 + offsets)
-		var frameName:String = currentFrameName(char);
-		if (frameName == null) return;
-		if (frameName.length > 3) frameName = frameName.substr(0, frameName.length - 3);
-		lastAnim.set(char, [frameName, char.offset.x, char.offset.y]);
+		// 直接复制角色当前帧，避免依赖“上一动作缓存/图集 prefix”导致玩家和对手都不出残影。
+		spawnGhost(char, null, groupKey);
 	}
 
 	static function currentFrameName(char:Character):String
@@ -99,8 +100,8 @@ class GhostTrail
 		};
 		if (group != null)
 		{
-			var idx:Int = ps.members.indexOf(group);
-			if (idx >= 0) ps.insert(idx, ghost);
+			var idx:Int = ps.members.indexOf(group) + 1;
+			if (idx > 0 && idx <= ps.length) ps.insert(idx, ghost);
 			else ps.add(ghost);
 		}
 		else ps.add(ghost);
@@ -150,35 +151,29 @@ class GhostSprite extends FlxSprite
 	public function setupFrom(char:Character, data:Array<Dynamic>):Bool
 	{
 		inPool = false;
-		// 帧集合复用: 与角色同图集时直接引用, 不重复解析
-		var needReload:Bool = (frames == null || frames != char.frames);
-		if (needReload && char.imageFile != null && char.imageFile.length > 0)
-		{
-			var graphic:flixel.graphics.FlxGraphic = Paths.image(char.imageFile);
-			if (graphic == null) return false;
-			frames = Paths.getSparrowAtlas(char.imageFile);
-			if (frames == null) return false;
-		}
-		else if (char.frames != null && frames == null)
-		{
-			frames = char.frames;
-		}
-		if (frames == null) return false;
+		if (char == null) return false;
 
-		// 重建动画列表并播放上一个动作(用 addByPrefix 播 24fps 不循环, 与原版一致)
-		var animName:String = data[0];
-		if (animation.getByName('trail') == null || needReload)
+		// 直接复用角色当前帧：同时支持 Sparrow 与 AnimateAtlas，不再重建动画或重新读图集。
+		frames = char.frames;
+		if (frames == null)
 		{
-			animation.addByPrefix('trail', animName, 24, false);
-			if (animation.getByName('trail') == null) return false;
+			if (char.pixels == null || char.pixels.width <= 0 || char.pixels.height <= 0) return false;
+			loadGraphic(char.pixels, true);
+			animation.frameIndex = char.animation != null ? char.animation.frameIndex : 0;
 		}
-		animation.play('trail', true);
+		else
+		{
+			animation.play(char.getAnimationName(), true);
+		}
 
-		setGraphicSize(Std.int(char.width / Math.max(0.0001, char.scale.x) * char.scale.x), Std.int(char.height / Math.max(0.0001, char.scale.y) * char.scale.y));
-		scale.set(char.scale.x, char.scale.y);
-		updateHitbox();
+		if (char.animation != null) animation.frameIndex = char.animation.frameIndex;
+
+		width = char.width;
+		height = char.height;
 		setPosition(char.x, char.y);
-		offset.set(data[1], data[2]);
+		offset.copyFrom(char.offset);
+		scrollFactor.copyFrom(char.scrollFactor);
+		cameras = char.cameras;
 		flipX = char.flipX;
 		flipY = char.flipY;
 		antialiasing = char.antialiasing;
@@ -195,7 +190,7 @@ class GhostSprite extends FlxSprite
 		}
 		else color = 0xFFFFFFFF;
 
-		alpha = baseAlpha * char.alpha;
+		alpha = char.alpha;
 		return true;
 	}
 
