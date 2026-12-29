@@ -3,6 +3,7 @@ package debug;
 import backend.PerfProbe;
 import backend.Paths;
 import flixel.FlxG;
+import ui.md3.MD3Theme;
 import openfl.display.Bitmap;
 import openfl.display.Sprite;
 import openfl.text.TextField;
@@ -66,6 +67,10 @@ class FPSCounter extends Sprite
 	var gcText:TextField;	// GC 堆占用
 	var verText:TextField;	// 版本
 	var baseColor:Int;
+	var card:Bitmap;
+	var cardW:Int = 0;
+	var cardH:Int = 0;
+	var themeSig:String = '';
 
 	public function new(x:Float = 10, y:Float = 10, color:Int = 0xFFFFFF)
 	{
@@ -83,8 +88,8 @@ class FPSCounter extends Sprite
 		times = [];
 		deltasBuf = [for (i in 0...TIMES_CAP) 0.0];
 
-		var fmt:TextFormat = new TextFormat(Paths.font('zhongwen.ttf'), 12, color);
-		var bigFmt:TextFormat = new TextFormat(Paths.font('zhongwen.ttf'), FPS_SIZE, color, true);
+		var fmt:TextFormat = new TextFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant);
+		var bigFmt:TextFormat = new TextFormat(Paths.font('zhongwen.ttf'), FPS_SIZE, MD3Theme.onSurface, true);
 
 		fpsText = mkText(bigFmt, '0 FPS', PAD, PAD - 3);
 		lowText = mkText(fmt, '', PAD, PAD + 24);
@@ -101,7 +106,9 @@ class FPSCounter extends Sprite
 			Math.max(Math.max(memText.width, gcText.width), verText.width))) + PAD * 2 + 36;
 		if (w < 200) w = 200;
 		var h:Int = Std.int(PAD + 24 + LINE_H * 3 + 16 + PAD * 0.6);
-		var card:Bitmap = new Bitmap(makeCard(w, h));
+		cardW = w;
+		cardH = h;
+		card = new Bitmap(makeCard(w, h));
 		addChild(card);
 		addChild(fpsText);
 		addChild(lowText);
@@ -114,21 +121,43 @@ class FPSCounter extends Sprite
 		#end
 	}
 
-	/** MD3 风格底卡: 深色半透明圆角 + 1px 高光描边(绘制一次, 零每帧开销) */
+	/** 猫爪软糖风格底卡: 奶油面板 + 粉色描边 + 顶部高光 + 猫爪印 */
 	function makeCard(w:Int, h:Int):openfl.display.BitmapData
 	{
 		if (w < 8) w = 8;
 		if (h < 8) h = 8;
 		var bd = new openfl.display.BitmapData(w, h, true, 0x00000000);
 		var shape = new openfl.display.Shape();
-		shape.graphics.beginFill(0x0F0E13, 0.58);	// MD3 surface 系深色, 半透明
+		shape.graphics.beginFill(MD3Theme.surfaceContainer & 0xFFFFFF, 0.92);
 		shape.graphics.drawRoundRect(0, 0, w, h, 22, 22);
 		shape.graphics.endFill();
-		shape.graphics.lineStyle(1, 0xFFFFFF, 0.14);
-		shape.graphics.drawRoundRect(0.5, 0.5, w - 1, h - 1, 21, 21);
+		shape.graphics.beginFill(0xFFFFFF, 0.28);
+		shape.graphics.drawRoundRect(2, 2, w - 4, Math.max(8, h * 0.26), 18, 18);
+		shape.graphics.endFill();
+		shape.graphics.lineStyle(2, MD3Theme.outline, 0.95);
+		shape.graphics.drawRoundRect(1, 1, w - 2, h - 2, 22, 22);
+		shape.graphics.endFill();
+		var cx:Float = w - 26;
+		var cy:Float = 24;
+		shape.graphics.beginFill(MD3Theme.primary, 0.95);
+		shape.graphics.drawEllipse(cx - 7, cy - 2, 14, 10);
+		shape.graphics.drawCircle(cx - 8, cy - 7, 3.2);
+		shape.graphics.drawCircle(cx - 3, cy - 10, 3.2);
+		shape.graphics.drawCircle(cx + 3, cy - 10, 3.2);
+		shape.graphics.drawCircle(cx + 8, cy - 7, 3.2);
 		shape.graphics.endFill();
 		bd.draw(shape, null, null, null, null, true);
 		return bd;
+	}
+
+	function refreshTheme():Void
+	{
+		var sig:String = MD3Theme.currentName + '|' + MD3Theme.surfaceContainer + '|' + MD3Theme.primary + '|' + MD3Theme.outline + '|' + MD3Theme.onSurface;
+		if (sig == themeSig) return;
+		themeSig = sig;
+		baseColor = MD3Theme.onSurface;
+		if (card != null && cardW > 0 && cardH > 0)
+			card.bitmapData = makeCard(cardW, cardH);
 	}
 
 	function mkText(fmt:TextFormat, text:String, x:Float, y:Float):TextField
@@ -185,6 +214,7 @@ class FPSCounter extends Sprite
 	}
 
 	dynamic function updateTexts():Void {
+		refreshTheme();
 		// 环形窗口内相邻时间戳即帧间隔; 统计抽到 FpsStats(可单测)
 		if (timesCount > 8)
 		{
@@ -207,21 +237,22 @@ class FPSCounter extends Sprite
 
 		fpsText.text = currentFPS + ' FPS';
 		var target:Int = FlxG.drawFramerate > 0 ? FlxG.drawFramerate : 60;
-		fpsText.textColor = (currentFPS < target * 0.5) ? 0xFFFF6B6B	// 红: 掉帧一半
-			: (currentFPS < target * 0.9) ? 0xFFFFD54F					// 琥珀: 未达目标九成
-			: baseColor;
+		fpsText.textColor = (currentFPS < target * 0.5) ? MD3Theme.error
+			: (currentFPS < target * 0.9) ? 0xFFC77F12
+			: MD3Theme.onSurface;
 
 		lowText.text = '1%低 ' + currentLowFPS + ' · 帧 ' + FpsStats.round1(frameMsAvg) + 'ms';
-		lowText.textColor = currentLowFPS < target * 0.5 ? 0xFFFF6B6B : baseColor;
+		lowText.textColor = currentLowFPS < target * 0.5 ? MD3Theme.error : MD3Theme.onSurface;
 
 		var memBytes:Float = memoryMegas;
 		if (memBytes > memPeak)
 			memPeak = memBytes;	// 记录历史峰值, 显示在斜杠右边
 		memText.text = '内存 ' + fmtCap(memBytes) + ' / 峰值 ' + fmtCap(memPeak);
-		memText.textColor = baseColor;	// 纯显示, 不做变色
+		memText.textColor = MD3Theme.onSurfaceVariant;
 
 		gcText.text = 'GC ' + fmtCap(getGcCurrent());
-		gcText.textColor = baseColor;
+		gcText.textColor = MD3Theme.onSurfaceVariant;
+		verText.textColor = MD3Theme.primary;
 
 		// GC 回收检测: 堆内存显著下降(>=2MB)视为一次回收, 事件走探针(默认关闭)
 		var curMem:Float = getGcCurrent();
