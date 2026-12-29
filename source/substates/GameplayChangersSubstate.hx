@@ -22,6 +22,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 	// 每行成员的平行数组(下标严格对应 optionsArray)
 	var rowCards:Array<FlxSprite> = [];
+	var rowOutlines:Array<FlxSprite> = [];
 	var rowLabels:Array<FlxText> = [];
 	var rowValues:Array<FlxText> = [];
 	var rowSwitches:Array<MD3Switch> = [];
@@ -243,6 +244,14 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 			var rowIdx:Int = Std.int(i / 2);
 			var cx:Float = startX + colIdx * (cardW + gapX);
 			var cy:Float = startY + rowIdx * (cardH + gapY);
+
+			// 选中高亮描边: 放在卡片后面, 只露出 2px 粉色边
+			var outline:FlxSprite = new FlxSprite(cx - 2, cy - 2);
+			outline.pixels = FrostPanel.skin(Std.int(cardW + 4), Std.int(cardH + 4), 20);
+			outline.color = MD3Theme.primary;
+			outline.alpha = 0;
+			add(outline);
+			rowOutlines.push(outline);
 
 			var card:FlxSprite = new FlxSprite(cx, cy);
 			card.pixels = FrostPanel.skin(Std.int(cardW), Std.int(cardH), 18);
@@ -771,6 +780,8 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 
 		for (i in 0...rowCards.length)
 			rowCards[i].color = (i == curSelected) ? MD3Theme.primaryContainer : MD3Theme.surfaceContainer;
+		for (i in 0...rowOutlines.length)
+			rowOutlines[i].alpha = (i == curSelected) ? 1 : 0;
 
 		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 	}
@@ -782,6 +793,8 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		curOption = optionsArray[i];
 		for (j in 0...rowCards.length)
 			rowCards[j].color = (j == curSelected) ? MD3Theme.primaryContainer : MD3Theme.surfaceContainer;
+		for (j in 0...rowOutlines.length)
+			rowOutlines[j].alpha = (j == curSelected) ? 1 : 0;
 	}
 
 	function syncSwitches():Void
