@@ -173,6 +173,8 @@ class PlayState extends MusicBeatState
 	public var chartGf:Array<Bool> = [];		// gfNote
 	public var chartType:Array<Dynamic> = [];	// noteType(原始 String/Int/null)
 	public var chartDensity:Array<Int> = [];	// Turbo 折叠密度(未折叠时为空)
+	var chartBotBulkPrefix:Array<Float> = [];	// Turbo 普通玩家 tap 的 Botplay 密度前缀和
+	var chartWasTurboFolded:Bool = false;
 	public var chartIdx:Int = 0;			// 下一个待实例化的行
 	public var chartStepCrochet:Float = 0;	// 构建期快照: sustain 间距不随中途 BPM/rate 变化(对齐原版全量生成)
 	public static inline var CHART_SPAWN_WINDOW:Float = 8000;	// 预生成窗口(ms), 覆盖 playbackRate/multSpeed 最坏情况
@@ -2070,6 +2072,16 @@ class PlayState extends MusicBeatState
 		chartGf = outGf;
 		chartType = outType;
 		chartDensity = outDensity;
+		chartWasTurboFolded = true;
+		chartBotBulkPrefix = [0];
+		for (i in 0...chartTimes.length)
+		{
+			var noteType:Dynamic = chartType[i];
+			var bulkable:Bool = chartPress[i] && !chartGf[i] && chartSus[i] <= 0
+				&& (noteType == null || Std.string(noteType) == '');
+			var density:Int = bulkable ? chartDensity[i] : 0;
+			chartBotBulkPrefix.push(chartBotBulkPrefix[i] + density);
+		}
 		if (noteLimit < 4096) noteLimit = 4096;
 		backend.PerfProbe.log('[谱面] Turbo折叠: ' + count + ' -> ' + outDensity.length + ' 行, 合并 ' + merged + ' 个重叠 tap');
 	}
@@ -2636,6 +2648,26 @@ class PlayState extends MusicBeatState
 		var __phaseChart0:Float = backend.PerfProbe.enabled ? haxe.Timer.stamp() * 1000 : 0;
 		// ===== 谱面窗口化(移植 Seiun 思路): 可见视野内才物化 + 超期行直接跳过 + 实例化/入组/存活上限 =====
 		// 长按链也受这里的每帧物化预算约束: 一行超长 hold 不会再一次性建几千个 Note
+		// Turbo 谱面按时间有序: 二分越过整段过期数据, 避免落后时每帧逐行扫描/结算。
+		// 与旧逐行过期路径等价: 所有过期数据都会被丢弃, 仅普通玩家 Tap 需要计入 Botplay 命中密度。
+		if (generatedMusic && chartWasTurboFolded && cpuControlled && pendingHoldNote == null && chartBotBulkPrefix.length == chartTimes.length + 1
+			&& chartIdx < chartTimes.length)
+		{
+			var overdueBefore:Float = Conductor.songPosition - CHART_OVERDUE_MS;
+			var low:Int = chartIdx;
+			var high:Int = chartTimes.length;
+			while (low < high)
+			{
+				var mid:Int = low + Std.int((high - low) / 2);
+				if (chartTimes[mid] < overdueBefore) low = mid + 1 else high = mid;
+			}
+			if (low > chartIdx)
+			{
+				var bulkDensity:Int = Std.int(chartBotBulkPrefix[low] - chartBotBulkPrefix[chartIdx]);
+				if (bulkDensity > 0) addBotBulkHit(bulkDensity);
+				chartIdx = low;
+			}
+		}
 		if (generatedMusic && (chartIdx < chartTimes.length || pendingHoldNote != null))
 		{
 			var __pxPerMs:Float = 0.45 * songSpeed / playbackRate;
