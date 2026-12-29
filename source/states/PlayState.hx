@@ -187,6 +187,7 @@ class PlayState extends MusicBeatState
 	public static inline var TURBO_FOLD_MAX_DENSITY:Int = 65536;
 	public static inline var MAX_SPLASH_ALIVE:Int = 256;
 	public static inline var SPLASH_FRAME_BUDGET:Int = 16;
+	var turboModeActive:Bool = false;
 	var splashBudget:Int = SPLASH_FRAME_BUDGET;
 
 	// ===== Seiun 式箭头运行期优化 =====
@@ -203,6 +204,9 @@ class PlayState extends MusicBeatState
 	var _noteSortSlots:Array<Array<Int>> = [[], [], [], []];
 	var _noteSortCount:Array<Int> = [0, 0, 0, 0];
 	var _noteSortNeedsValidation:Bool = false;
+	/** Turbo/perf-mode living notes. Recycled taps are removed with swap-remove. */
+	var _turboActiveNotes:Array<Note> = [];
+	var _turboActiveNeedsRebuild:Bool = false;
 	var _cmpNoteY:Note->Note->Int = null;
 	var _cmpNoteYAsc:Note->Note->Int = null;
 	// Botplay/对手侧同帧同轨只播一次 sing/confirm 动画(Seiun once-per-lane-per-frame)
@@ -409,6 +413,8 @@ class PlayState extends MusicBeatState
 		instakillOnMiss = ClientPrefs.getGameplaySetting('instakill');
 		practiceMode = ClientPrefs.getGameplaySetting('practice');
 		cpuControlled = ClientPrefs.getGameplaySetting('botplay');
+		turboModeActive = ClientPrefs.data.turboMode;
+		if (turboModeActive) cpuControlled = true;
 		guitarHeroSustains = ClientPrefs.data.guitarHeroSustains;
 
 		// var gameCam:FlxCamera = FlxG.camera;
@@ -1516,6 +1522,7 @@ class PlayState extends MusicBeatState
 
 				daNote.kill();
 				unspawnNotes.remove(daNote);
+				if (turboModeActive) removeTurboActiveNote(daNote);
 				daNote.recycle();	// C1: 跳过的时间段音符也回收进池
 			}
 			--i;
@@ -1964,7 +1971,7 @@ class PlayState extends MusicBeatState
 		}
 		// 大规模谱面: 物化前做 Seiun Turbo 幽灵音符折叠(同轨同侧屏幕间距<4px 的普通 tap 合并为一个代表,
 		// noteDensity 记录合并数; 命中/漏接按密度计数), 避免密集段把生成/绘制预算压垮后箭头整段消失。
-		if (chartTimes.length > TURBO_FOLD_MIN_NOTES)
+		if (turboModeActive || chartTimes.length > TURBO_FOLD_MIN_NOTES)
 			foldDenseChart();
 		backend.PerfProbe.log('[谱面] 数据行=' + chartTimes.length + ' 窗口化生成开启');
 		backend.PerfProbe.loadMark('谱面数据构建完');
@@ -2720,6 +2727,7 @@ class PlayState extends MusicBeatState
 			{
 				var dunceNote:Note = unspawnNotes[0];
 				notes.addFast(dunceNote);	// Seiun 式 O(1) 追加, 免 add() 的 indexOf/getFirstNull O(n) 扫描
+				if (turboModeActive) addTurboActiveNote(dunceNote);
 				dunceNote.spawned = true;
 				var __noteIdx:Int = noteIndexFast(dunceNote);
 
@@ -2767,37 +2775,34 @@ class PlayState extends MusicBeatState
 						_frameBotHits = 0;
 						_frameOppHits = 0;
 						resetBotGateArrays();
-						_noteSortNeedsValidation = !hasNoScripts();
+						var __noScripts:Bool = hasNoScripts();
+						_noteSortNeedsValidation = !__noScripts;
+						if (turboModeActive && !__noScripts) _turboActiveNeedsRebuild = true;
 						for (__lane in 0..._noteSortCount.length) _noteSortCount[__lane] = 0;
 						var __ni:Int = 0;
-						while (__ni < notes.length)
+						var __turboFastPath:Bool = turboModeActive && __noScripts;
+						if (__turboFastPath && _turboActiveNeedsRebuild)
 						{
-							var daNote:Note = noteMembers[__ni];
+							rebuildTurboActiveNotes();
+							_turboActiveNeedsRebuild = false;
+						}
+						while (__ni < (__turboFastPath ? _turboActiveNotes.length : notes.length))
+						{
+							var daNote:Note = __turboFastPath ? _turboActiveNotes[__ni] : noteMembers[__ni];
 							var __lenBefore:Int = notes.length;
+							var __activeLenBefore:Int = __turboFastPath ? _turboActiveNotes.length : -1;
 							if (daNote == null || !daNote.alive)
 							{
-								__ni++;
+								if (__turboFastPath) removeTurboActiveAt(__ni);
+								if (!__turboFastPath) __ni++;
 								continue;
 							}
 							updateDaNote(daNote, fakeCrochet);
 							if (notes.length != __lenBefore) _noteSortNeedsValidation = true;
-							if (daNote.alive && daNote.exists && daNote.visible
-								&& daNote.memberIndex >= 0 && daNote.memberIndex < notes.length && noteMembers[daNote.memberIndex] == daNote)
-							{
-								var __lane:Int = daNote.noteData < 0 ? 0 : daNote.noteData;
-								while (__lane >= _noteSortCount.length)
-								{
-									_noteSortLanes.push([]);
-									_noteSortSlots.push([]);
-									_noteSortCount.push(0);
-								}
-								var __bucketIndex:Int = _noteSortCount[__lane]++;
-								var __laneNotes:Array<Note> = _noteSortLanes[__lane];
-								var __laneSlots:Array<Int> = _noteSortSlots[__lane];
-								if (__bucketIndex < __laneNotes.length) __laneNotes[__bucketIndex] = daNote else __laneNotes.push(daNote);
-								if (__bucketIndex < __laneSlots.length) __laneSlots[__bucketIndex] = daNote.memberIndex else __laneSlots.push(daNote.memberIndex);
-							}
-							if (notes.length == __lenBefore && __ni < notes.length && noteMembers[__ni] == daNote)
+							queueNoteForSort(daNote, noteMembers);
+							if (__turboFastPath
+								? (_turboActiveNotes.length == __activeLenBefore && __ni < _turboActiveNotes.length && _turboActiveNotes[__ni] == daNote)
+								: (notes.length == __lenBefore && __ni < notes.length && noteMembers[__ni] == daNote))
 								__ni++;
 						}
 						// 每帧只对被剔除后的可见音符排序(新生成/换位后仍保持绘制层次)
@@ -3591,7 +3596,11 @@ class PlayState extends MusicBeatState
 		while (unspawnNotes.length > 0)
 		{
 			var daNote:Note = unspawnNotes.pop();
-			if (daNote != null) daNote.recycle();
+			if (daNote != null)
+			{
+				if (turboModeActive) removeTurboActiveNote(daNote);
+				daNote.recycle();
+			}
 		}
 		eventNotes = [];
 		evtIdx = 0;
@@ -4904,6 +4913,7 @@ class PlayState extends MusicBeatState
 	/** Sort visible notes within each lane; NoteGroup batches lanes separately for drawing. */
 	function fasterNoteSort(order:Int):Void
 	{
+		var members:Array<Note> = notes.members;
 		for (lane in 0..._noteSortCount.length)
 		{
 			var count:Int = _noteSortCount[lane];
@@ -4970,6 +4980,75 @@ class PlayState extends MusicBeatState
 		return result != 0 ? result : a.memberIndex - b.memberIndex;
 	}
 
+	/** Turbo's compact living list. It is used only for no-script gameplay, where members cannot be edited externally. */
+	function addTurboActiveNote(note:Note):Void
+	{
+		if (!turboModeActive || note == null) return;
+		if (note.activeIdx >= 0 && note.activeIdx < _turboActiveNotes.length && _turboActiveNotes[note.activeIdx] == note) return;
+		note.activeIdx = _turboActiveNotes.length;
+		_turboActiveNotes.push(note);
+	}
+
+	function removeTurboActiveNote(note:Note):Bool
+	{
+		if (note == null) return false;
+		var idx:Int = note.activeIdx;
+		if (idx < 0 || idx >= _turboActiveNotes.length || _turboActiveNotes[idx] != note) return false;
+		removeTurboActiveAt(idx);
+		return true;
+	}
+
+	function removeTurboActiveAt(idx:Int):Void
+	{
+		if (idx < 0 || idx >= _turboActiveNotes.length) return;
+		var last:Note = _turboActiveNotes[_turboActiveNotes.length - 1];
+		var removed:Note = _turboActiveNotes[idx];
+		_turboActiveNotes.pop();
+		if (last != removed)
+		{
+			_turboActiveNotes[idx] = last;
+			last.activeIdx = idx;
+		}
+		if (removed != null) removed.activeIdx = -1;
+	}
+
+	function rebuildTurboActiveNotes():Void
+	{
+		if (!turboModeActive) return;
+		for (oldNote in _turboActiveNotes)
+			if (oldNote != null) oldNote.activeIdx = -1;
+		_turboActiveNotes.resize(0);
+		var members:Array<Note> = notes.members;
+		for (i in 0...notes.length)
+		{
+			var note:Note = members[i];
+			if (note != null && note.alive && note.exists)
+			{
+				note.activeIdx = _turboActiveNotes.length;
+				_turboActiveNotes.push(note);
+			}
+			else if (note != null) note.activeIdx = -1;
+		}
+	}
+
+	function queueNoteForSort(note:Note, members:Array<Note>):Void
+	{
+		if (note == null || !note.alive || !note.exists || !note.visible
+			|| note.memberIndex < 0 || note.memberIndex >= notes.length || members[note.memberIndex] != note) return;
+		var lane:Int = note.noteData < 0 ? 0 : note.noteData;
+		while (lane >= _noteSortCount.length)
+		{
+			_noteSortLanes.push([]);
+			_noteSortSlots.push([]);
+			_noteSortCount.push(0);
+		}
+		var bucketIndex:Int = _noteSortCount[lane]++;
+		var laneNotes:Array<Note> = _noteSortLanes[lane];
+		var laneSlots:Array<Int> = _noteSortSlots[lane];
+		if (bucketIndex < laneNotes.length) laneNotes[bucketIndex] = note else laneNotes.push(note);
+		if (bucketIndex < laneSlots.length) laneSlots[bucketIndex] = note.memberIndex else laneSlots.push(note.memberIndex);
+	}
+
 	/** In-place heap sort for a lane bucket prefix; no per-frame temporary array allocation. */
 	static function sortNotePrefix(items:Array<Note>, count:Int, compare:Note->Note->Int):Void
 	{
@@ -5032,6 +5111,7 @@ class PlayState extends MusicBeatState
 	public function invalidateNote(note:Note):Void {
 		if (note == null) return;
 		_noteSortNeedsValidation = true;
+		if (turboModeActive && !removeTurboActiveNote(note)) _turboActiveNeedsRebuild = true;
 		// 长条头与长条段不进对象池: 它们的 prevNote / parent / tail 仍被链上后续节点引用,
 		// 若复用会被 resetForReuse() 把 wasGoodHit 重置为 false、tail 清空, 导致后续长条段接不住与空引用闪退。
 		// 与原版一致直接销毁移除(wasGoodHit 等状态保留不变), 普通 tap 继续走对象池。

@@ -17,6 +17,7 @@ import states.TitleState;
 	public var uiTheme:String = '猫耳奶油紫';	// 界面配色主题, 见 ui.md3.MD3Theme
 	public var compatMode:String = '自动';	// mod script compatibility: 自动 / 0.6.3 / 0.7.3 / 1.0.4
 	public var perfDiag:Bool = false;	// 性能诊断: 下一首歌逐帧记录耗时到 debug/perf_log.md, 曲终自动关闭
+	public var turboMode:Bool = false;	// Turbo 性能模式: 密集谱面折叠 + 数据层批量结算, 强制 Botplay
 	public var flashing:Bool = true;
 	public var autoPause:Bool = true;
 	public var antialiasing:Bool = true;
