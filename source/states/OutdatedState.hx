@@ -34,10 +34,6 @@ class OutdatedState extends MusicBeatState
 		panel.pixels = MD3Rounded.createBitmap(panelW, panelH, MD3Theme.CORNER_XL);
 		panel.color = MD3Theme.surfaceContainer;
 		add(panel);
-		var panelEars:FlxSprite = new FlxSprite(px + panelW / 2 - 26, py - 20);
-		panelEars.pixels = MD3Rounded.createCatEars(52, 22);
-		panelEars.color = MD3Theme.primary;
-		add(panelEars);
 
 		var marker:FlxSprite = new FlxSprite(px + 28, py + 26);
 		marker.pixels = MD3Rounded.createPawIcon(32);

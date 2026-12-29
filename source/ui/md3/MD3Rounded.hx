@@ -329,27 +329,6 @@ class MD3Rounded
 		return bd;
 	}
 
-	/** 猫耳(两只白色实心三角, 用 FlxSprite.color 染成 primary), 用于标题装饰 */
-	public static function createCatEars(width:Int, height:Int):openfl.display.BitmapData
-	{
-		var bd = new openfl.display.BitmapData(width, height, true, 0x00000000);
-		var s = new openfl.display.Shape();
-		var earW:Float = width * 0.42;
-		var gap:Float = width * 0.16;
-		s.graphics.beginFill(0xFFFFFF, 1);
-		s.graphics.moveTo(0, height);
-		s.graphics.lineTo(earW * 0.5, 0);
-		s.graphics.lineTo(earW, height);
-		s.graphics.endFill();
-		s.graphics.beginFill(0xFFFFFF, 1);
-		var rx:Float = earW + gap;
-		s.graphics.moveTo(rx, height);
-		s.graphics.lineTo(rx + earW * 0.5, 0);
-		s.graphics.lineTo(rx + earW, height);
-		s.graphics.endFill();
-		bd.draw(s, null, null, null, null, true);
-		return bd;
-	}
 	/** 猫爪印(白色, 用 FlxSprite.color 染色) */
 	public static function createPawIcon(size:Int):openfl.display.BitmapData
 	{

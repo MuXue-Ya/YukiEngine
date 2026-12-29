@@ -68,11 +68,6 @@ class SongResultSubState extends MusicBeatSubstate
 		panel.alpha = FrostPanel.cardAlpha(1);
 		panel.cameras = [cam];
 		visuals.add(panel);
-		var panelEars:FlxSprite = new FlxSprite(x + w / 2 - 27, y - 21);
-		panelEars.pixels = MD3Rounded.createCatEars(54, 22);
-		panelEars.color = MD3Theme.primary;
-		panelEars.cameras = [cam];
-		visuals.add(panelEars);
 
 		var titleSize:Int = compact ? 26 : MD3Theme.TYPE_DISPLAY;
 		var titleY:Float = y + (compact ? 16 : 24);

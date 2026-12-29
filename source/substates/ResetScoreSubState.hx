@@ -59,10 +59,6 @@ class ResetScoreSubState extends MusicBeatSubstate
 		panel.pixels = MD3Rounded.createBitmap(panelW, panelH, MD3Theme.CORNER_XL);
 		panel.color = MD3Theme.surfaceContainer;
 		addUi(panel);
-		var panelEars:FlxSprite = new FlxSprite(panelX + panelW / 2 - 26, panelY - 20);
-		panelEars.pixels = MD3Rounded.createCatEars(52, 22);
-		panelEars.color = MD3Theme.primary;
-		addUi(panelEars);
 
 		var heading:FlxText = new FlxText(panelX + 28, panelY + 28, panelW - 56, '重置成绩？', MD3Theme.TYPE_TITLE);
 		heading.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_TITLE, MD3Theme.onSurface, FlxTextAlign.CENTER);
