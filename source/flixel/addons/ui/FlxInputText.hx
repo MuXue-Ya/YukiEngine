@@ -264,6 +264,10 @@ class FlxInputText extends FlxText
 	 */
 	override public function draw():Void
 	{
+		// 先重建文本和背景/边框贴图，再提交绘制；
+		// 否则 FlxText.draw 里的 calcFrame 会在背景入队后又重建并销毁旧 FlxGraphic，触发 FlxDrawQuadsItem.render 空引用。
+		regenGraphic();
+		if (dirty) calcFrame(useFramePixels);
 		drawSprite(fieldBorderSprite);
 		drawSprite(backgroundSprite);
 
