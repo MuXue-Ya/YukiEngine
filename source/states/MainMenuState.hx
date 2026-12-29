@@ -48,7 +48,6 @@ class MainMenuState extends MusicBeatState
 	var nameTexts:Array<FlxText> = [];
 	var bars:Array<FlxSprite> = [];
 
-	var ears:FlxSprite;
 	var bow:FlxSprite;
 	var titlePaw:FlxSprite;
 	var donateText:FlxText;
@@ -96,12 +95,7 @@ class MainMenuState extends MusicBeatState
 		add(shade);
 
 		// ===== 左侧标题区 =====
-		ears = new FlxSprite(64, 70);
-		ears.pixels = MD3Rounded.createCatEars(150, 62);
-		ears.color = MD3Theme.primary;
-		add(ears);
-
-		bow = new FlxSprite(214, 76);
+		bow = new FlxSprite(48, 94);
 		bow.pixels = MD3Rounded.createBowIcon(42);
 		bow.color = MD3Theme.secondary;
 		add(bow);
@@ -310,12 +304,6 @@ class MainMenuState extends MusicBeatState
 		bars[i].visible = false;
 	}
 
-	override function beatHit():Void
-	{
-		super.beatHit();
-		if (ears != null && !selectedSomethin) ears.scale.set(1.12, 1.12);
-	}
-
 	override function update(elapsed:Float)
 	{
 		if (FlxG.sound.music.volume < 0.8)
@@ -324,10 +312,6 @@ class MainMenuState extends MusicBeatState
 			if (FreeplayState.vocals != null)
 				FreeplayState.vocals.volume += 0.5 * elapsed;
 		}
-
-		// 猫耳弹跳回落
-		if (ears != null && (ears.scale.x != 1 || ears.scale.y != 1))
-			ears.scale.set(Math.max(1, ears.scale.x - elapsed * 1.2), Math.max(1, ears.scale.y - elapsed * 1.2));
 
 		if (!selectedSomethin)
 		{
