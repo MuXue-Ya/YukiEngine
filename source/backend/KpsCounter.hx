@@ -78,13 +78,13 @@ class KpsCounter extends FlxSpriteGroup
 		var edge:FlxSprite = new FlxSprite();
 		edge.pixels = MD3Rounded.createBitmap(WIDTH, HEIGHT, 18);
 		edge.color = 0xFF3A3A3A;
-		edge.alpha = 0.8;
+		edge.alpha = 0.6;
 		add(edge);
 
 		var panel:FlxSprite = new FlxSprite(1, 1);
 		panel.pixels = MD3Rounded.createBitmap(WIDTH - 2, HEIGHT - 2, 17);
 		panel.color = 0xFF000000;
-		panel.alpha = 0.6;
+		panel.alpha = 0.45;
 		add(panel);
 
 		trailLayer = new FlxSpriteGroup();
@@ -97,13 +97,13 @@ class KpsCounter extends FlxSpriteGroup
 			var shadow:FlxSprite = new FlxSprite(left, KEY_TOP + KEY_SHADOW);
 			shadow.pixels = MD3Rounded.createBitmap(KEY_W, KEY_H, 12);
 			shadow.color = 0xFF000000;
-			shadow.alpha = 0.6;
+			shadow.alpha = 0.45;
 			add(shadow);
 
 			var card:FlxSprite = new FlxSprite(left, KEY_TOP);
 			card.pixels = MD3Rounded.createBitmap(KEY_W, KEY_H, 12);
 			card.color = solidColor(KEY_IDLE);
-			card.alpha = 0.92;
+			card.alpha = 0.8;
 			add(card);
 			keyBgs.push(card);
 
@@ -126,7 +126,7 @@ class KpsCounter extends FlxSpriteGroup
 		var kpsBg:FlxSprite = new FlxSprite(PADDING, STATS_TOP);
 		kpsBg.pixels = MD3Rounded.createBitmap(statsWidth, STATS_H, 12);
 		kpsBg.color = solidColor(TILE_BG);
-		kpsBg.alpha = 0.82;
+		kpsBg.alpha = 0.65;
 		add(kpsBg);
 
 		var kpsLabel:FlxText = new FlxText(PADDING + 12, STATS_TOP + 4, statsWidth - 24, 'KPS', 10);
@@ -142,7 +142,7 @@ class KpsCounter extends FlxSpriteGroup
 		var totalBg:FlxSprite = new FlxSprite(statsX2, STATS_TOP);
 		totalBg.pixels = MD3Rounded.createBitmap(statsWidth, STATS_H, 12);
 		totalBg.color = solidColor(TILE_BG);
-		totalBg.alpha = 0.82;
+		totalBg.alpha = 0.65;
 		add(totalBg);
 
 		var totalLabel:FlxText = new FlxText(statsX2 + 12, STATS_TOP + 4, statsWidth - 24, '总按键', 10);
