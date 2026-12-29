@@ -4538,14 +4538,18 @@ class PlayState extends MusicBeatState
 		if (noteBoyfriendSide) vocals.volume = 1;
 		else if (opponentVocals.length > 0) opponentVocals.volume = 1;
 		else vocals.volume = 1;
-		// 对手推条: 强度 0.0-5.0(脚本功能区); 0=关闭。对手模式下血量往死亡线(2)推, 与 Seiun 语义一致
+		// 对手推条: 强度 0.0-5.0(脚本功能区); 0=关闭。保留 0.1 血, 不会把玩家推死
 		{
 			var pushAmt:Float = ClientPrefs.data.scriptFeaturesPushAmount;
 			if (pushAmt > 0 && !(ClientPrefs.getGameplaySetting('opponentpush') == false))
 			{
-				var delta:Float = 0.023 * pushAmt;
-				if (ClientPrefs.data.scriptFeaturesOpponentMode) delta = backend.OpponentModeLogic.healthDelta(-delta, true);
-				health -= delta;
+				if (ClientPrefs.data.scriptFeaturesOpponentMode)
+				{
+					// 对手模式血量 0->2 且 >=2 死亡, 反向推条加血, 同样保留 0.1 不推到死亡线
+					if (health < 1.9) health += 0.023 * pushAmt;
+				}
+				else if (health > 0.1)
+					health -= 0.023 * pushAmt;
 			}
 		}
 		var oppLane:Int = Std.int(Math.abs(note.noteData)) % 4;
