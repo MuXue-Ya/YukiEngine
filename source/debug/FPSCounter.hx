@@ -48,7 +48,7 @@ class FPSCounter extends Sprite
 	public static var engineVersion:String = backend.YukiVersion.DISPLAY;	// 版本行, 统一取 backend.YukiVersion
 
 	// FPS 环形时间窗(替代 push+shift 的 O(n) 搬移); 容量必须大于最高刷新率, 否则高刷屏会顶满封顶显示
-	static inline var TIMES_CAP:Int = 512;
+	static inline var TIMES_CAP:Int = 1024;
 	static inline var PAD:Int = 10;				// 卡片内边距
 	static inline var LINE_H:Float = 18;		// 普通行高
 	static inline var FPS_SIZE:Int = 17;		// 帧率行字号
