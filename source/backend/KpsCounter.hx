@@ -25,9 +25,9 @@ class KpsCounter extends FlxSpriteGroup
 	static inline var TRAIL_ALPHA:Float = 0.35;
 	static inline var MAX_TRAILS:Int = 8;
 
-	static inline var CARD_FILL_ALPHA:Float = 0.88;
-	static inline var CARD_BORDER_ALPHA:Float = 0.9;
-	static inline var CARD_LIT_ALPHA:Float = 0.9;
+	static inline var CARD_FILL_ALPHA:Float = 1.0;
+	static inline var CARD_BORDER_ALPHA:Float = 1.0;
+	static inline var CARD_LIT_ALPHA:Float = 1.0;
 	static var FALLBACK_LABELS:Array<String> = ['A', 'S', 'W', 'D'];
 	static var LANE_BINDS:Array<String> = ['note_left', 'note_down', 'note_up', 'note_right'];
 

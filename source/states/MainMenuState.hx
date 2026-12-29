@@ -149,7 +149,7 @@ class MainMenuState extends MusicBeatState
 			var card:FlxSprite = new FlxSprite(listX, cy);
 			card.pixels = FrostPanel.skin(cardW, cardH, 22);
 			card.color = MD3Theme.surfaceContainer;
-			card.alpha = FrostPanel.cardAlpha(0.85);
+			card.alpha = FrostPanel.cardAlpha(1.0);
 			add(card);
 			cards.push(card);
 
@@ -185,10 +185,10 @@ class MainMenuState extends MusicBeatState
 		{
 			var sel:Bool = (i == curSelected);
 			var delay:Float = i * 0.018;
-			animateIn(cards[i], sel ? 1.0 : FrostPanel.cardAlpha(0.9), delay);
+			animateIn(cards[i], 1.0, delay);
 			animateIn(iconBases[i], 1, delay);
 			animateIn(icons[i], 1, delay);
-			animateIn(nameTexts[i], sel ? 1 : 0.82, delay);
+			animateIn(nameTexts[i], 1, delay);
 		}
 		refreshSelection();
 
@@ -223,12 +223,12 @@ class MainMenuState extends MusicBeatState
 		{
 			var sel:Bool = (i == curSelected);
 			cards[i].color = sel ? MD3Theme.primaryContainer : MD3Theme.surfaceContainer;
-			cards[i].alpha = sel ? 1.0 : FrostPanel.cardAlpha(0.85);
+			cards[i].alpha = 1.0;
 			bars[i].visible = sel;
 			iconBases[i].color = sel ? MD3Theme.primary : MD3Theme.primaryContainer;
 			icons[i].color = sel ? MD3Theme.onPrimary : MD3Theme.onPrimaryContainer;
 			nameTexts[i].color = sel ? MD3Theme.onSurface : MD3Theme.onSurfaceVariant;
-			nameTexts[i].alpha = sel ? 1 : 0.88;
+			nameTexts[i].alpha = 1;
 		}
 	}
 
