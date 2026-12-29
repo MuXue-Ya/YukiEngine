@@ -87,10 +87,6 @@ class Prompt extends MusicBeatSubstate
 		panel.pixels = MD3Rounded.createBitmap(panelW, panelH, MD3Theme.CORNER_XL);
 		panel.color = MD3Theme.surfaceContainer;
 		addUi(panel);
-		var panelEars:FlxSprite = new FlxSprite(panelX + panelW / 2 - 26, panelY - 20);
-		panelEars.pixels = MD3Rounded.createCatEars(52, 22);
-		panelEars.color = MD3Theme.primary;
-		addUi(panelEars);
 
 		var marker:FlxSprite = new FlxSprite(panelX + 24, panelY + 22);
 		marker.pixels = MD3Rounded.createPawIcon(28);

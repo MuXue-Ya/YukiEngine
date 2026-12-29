@@ -58,10 +58,6 @@ class LoadingState extends MusicBeatState
 		titleText.setFormat(Paths.font('zhongwen.ttf'), 28, MD3Theme.onSurface, CENTER);
 		add(titleText);
 
-		var ears:FlxSprite = new FlxSprite((FlxG.width - 64) / 2, titleText.y - 38);
-		ears.pixels = MD3Rounded.createCatEars(64, 28);
-		ears.color = MD3Theme.primary;
-		add(ears);
 		detailText = new FlxText(24, FlxG.height * 0.49, FlxG.width - 48, loadingDetail(), 15);
 		detailText.setFormat(Paths.font('zhongwen.ttf'), 15, MD3Theme.onSurfaceVariant, CENTER);
 		add(detailText);

@@ -76,10 +76,6 @@ class ErrorState extends MusicBeatSubstate
 		panel.color = MD3Theme.surfaceContainer;
 		panel.alpha = 0.96;
 		addUi(panel);
-		var panelEars:FlxSprite = new FlxSprite(panelX + panelW / 2 - 26, panelY - 20);
-		panelEars.pixels = MD3Rounded.createCatEars(52, 22);
-		panelEars.color = MD3Theme.primary;
-		addUi(panelEars);
 
 		titleTxt = new FlxText(panelX + 28, panelY + 24, panelW - 112, _title, MD3Theme.TYPE_TITLE);
 		titleTxt.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_TITLE, MD3Theme.error, FlxTextAlign.LEFT);
