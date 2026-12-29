@@ -35,41 +35,56 @@ class GhostTrail
 		return ClientPrefs.data.scriptFeaturesGhostTrail;
 	}
 
-	// 每个"上一动作"缓存(Lua 的 bfRows/gfRows/ddRows 等价物):
-	// key = 角色实例, value = [frameName, offsetX, offsetY]
-	static var lastAnim:Map<Character, Array<Dynamic>> = new Map();
+	// Lua 的 bfRows/gfRows/ddRows 等价物: key = 角色实例, 内层 key = strumTime,
+	// value = [frameName, offsetX, offsetY]; rowTimes 记录写入时刻, 等价 runTimer 清键。
+	static var rows:Map<Character, Map<Float, Array<Dynamic>>> = new Map();
+	static var rowTimes:Map<Character, Map<Float, Int>> = new Map();
+	static inline var ROW_TTL_MS:Int = 1000;	// 原版 runTimer 默认 1 秒后清键
 
 	/** 玩家命中(boyfriend) */
-	public static function onPlayerSing(char:Character, lane:Int):Void
+	public static function onPlayerSing(char:Character, strumTime:Float):Void
 	{
 		if (!enabled || char == null || !char.exists) return;
 		var groupKey:String = (PlayState.instance != null && char == PlayState.instance.gf) ? 'gf'
 			: ((PlayState.instance != null && char == PlayState.instance.dad) ? 'dad' : 'boyfriend');
-		spawnFor(char, groupKey, lane);
+		spawnFor(char, groupKey, strumTime);
 	}
 
 	/** 对手命中(dad / gfNote 时为 gf) */
-	public static function onOpponentSing(char:Character, lane:Int):Void
+	public static function onOpponentSing(char:Character, strumTime:Float):Void
 	{
 		if (!enabled || char == null || !char.exists) return;
-		spawnFor(char, char == PlayState.instance.gf ? 'gf' : 'dad', lane);
+		spawnFor(char, char == PlayState.instance.gf ? 'gf' : 'dad', strumTime);
 	}
 
-	static function spawnFor(char:Character, groupKey:String, lane:Int):Void
+	static function spawnFor(char:Character, groupKey:String, strumTime:Float):Void
 	{
 		var ps:PlayState = PlayState.instance;
 		if (ps == null || ps.endingSong) return;
 
-		// 1) 先对"上一个动作"出残影(原版: rows[key] 存在才出)
-		var prev:Array<Dynamic> = lastAnim.get(char);
-		if (prev != null)
-			spawnGhost(char, prev, groupKey);
+		// 原版语义: 缓存按 strumTime 键(boyfriendName..strumTime), 只有同一 strumTime 的
+		// 第二颗音符(双押/和弦)命中时 rows[key] 才有值, 才出残影; 单击不出。
+		// runTimer 约 1 秒后清除该键, 这里用记录时刻 + TTL 等价。
+		var now:Int = FlxG.game.ticks;
+		var charRows:Map<Float, Array<Dynamic>> = rows.get(char);
+		if (charRows != null)
+		{
+			var prev:Array<Dynamic> = charRows.get(strumTime);
+			var times:Map<Float, Int> = rowTimes.get(char);
+			var recorded:Null<Int> = (times != null) ? times.get(strumTime) : null;
+			if (prev != null && recorded != null && now - recorded < ROW_TTL_MS)
+				spawnGhost(char, prev, groupKey);
+		}
 
-		// 2) 记录"当前动作"为下一根残影的素材(原版: frameName 去掉末尾 3 位 + offsets)
+		// 记录当前动作, 供同一 strumTime 的下一颗音符出残影(frameName 去掉末尾 3 位 + offsets)
 		var frameName:String = currentFrameName(char);
 		if (frameName == null) return;
 		if (frameName.length > 3) frameName = frameName.substr(0, frameName.length - 3);
-		lastAnim.set(char, [frameName, char.offset.x, char.offset.y]);
+		if (charRows == null) { charRows = new Map(); rows.set(char, charRows); }
+		charRows.set(strumTime, [frameName, char.offset.x, char.offset.y]);
+		var times:Map<Float, Int> = rowTimes.get(char);
+		if (times == null) { times = new Map(); rowTimes.set(char, times); }
+		times.set(strumTime, now);
 	}
 
 	static function currentFrameName(char:Character):String
@@ -122,7 +137,8 @@ class GhostTrail
 	/** 歌曲切换时清缓存与池 */
 	public static function reset():Void
 	{
-		lastAnim.clear();
+		rows.clear();
+		rowTimes.clear();
 		for (g in pool) g.realDestroy();
 		pool.resize(0);
 	}

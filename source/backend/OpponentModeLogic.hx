@@ -30,7 +30,8 @@ class OpponentModeLogic
 	public static inline function controlledNoteActorIsBoyfriend(opponentMode:Bool):Bool
 		return false;
 
-	/** SeiunEngine: mustPress was flipped at load time, so note actor follows mustPress directly. */
+	/** mustPress was flipped at load time, so in opponent mode the auto side (mustPress=false)
+		plays the original player character, matching Seiun's `playOpponent ? boyfriend : dad`. */
 	public static inline function noteVocalIsBoyfriend(noteMustPress:Bool, opponentMode:Bool):Bool
-		return noteMustPress;
+		return opponentMode ? !noteMustPress : noteMustPress;
 }

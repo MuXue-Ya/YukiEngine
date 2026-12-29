@@ -1903,6 +1903,7 @@ class PlayState extends MusicBeatState
 		notes = new NoteGroup();	// 按轨道分桶绘制, 同轨连续可复用 Flixel 批次
 		noteGroup.add(notes);
 		Note.resetCounters();	// C1 诊断: 每歌归零, 结束时的[池]日志只统计本歌
+		backend.GhostTrail.reset();	// 残影缓存/池每歌清空, 防跨曲污染
 
 		var noteData:Array<SwagSection>;
 
@@ -4486,7 +4487,7 @@ class PlayState extends MusicBeatState
 		var noteActor:Character = note.gfNote ? gf : (noteBoyfriendSide ? boyfriend : dad);
 		// 脚本功能: 角色残影(对手/GF侧)
 		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
-			backend.GhostTrail.onOpponentSing(noteActor, Std.int(Math.abs(note.noteData)));
+			backend.GhostTrail.onOpponentSing(noteActor, note.strumTime);
 		if (!hasNoScripts())
 		{
 			var result:Dynamic = callOnLuas('opponentNoteHitPre', [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
@@ -4537,13 +4538,15 @@ class PlayState extends MusicBeatState
 		if (noteBoyfriendSide) vocals.volume = 1;
 		else if (opponentVocals.length > 0) opponentVocals.volume = 1;
 		else vocals.volume = 1;
-		// 对手推条(玩法调整可开): 对手命中时反向扣血, 血量低于 0.1 就停手, 不会把玩家直接推死
-		// 对手推条: 强度 0.0-5.0(脚本功能区); 0=关闭。伤害随强度线性放大(基础 0.023/次)
-		if (health > 0.1)
+		// 对手推条: 强度 0.0-5.0(脚本功能区); 0=关闭。对手模式下血量往死亡线(2)推, 与 Seiun 语义一致
 		{
 			var pushAmt:Float = ClientPrefs.data.scriptFeaturesPushAmount;
-			if (pushAmt > 0 && !ClientPrefs.data.scriptFeaturesOpponentMode && !(ClientPrefs.getGameplaySetting('opponentpush') == false))
-				health -= 0.023 * pushAmt;
+			if (pushAmt > 0 && !(ClientPrefs.getGameplaySetting('opponentpush') == false))
+			{
+				var delta:Float = 0.023 * pushAmt;
+				if (ClientPrefs.data.scriptFeaturesOpponentMode) delta = backend.OpponentModeLogic.healthDelta(-delta, true);
+				health -= delta;
+			}
 		}
 		var oppLane:Int = Std.int(Math.abs(note.noteData)) % 4;
 		if (!_oppStrumConfirm[oppLane])
@@ -4568,7 +4571,7 @@ class PlayState extends MusicBeatState
 		// Controlled notes animate the selected performer; normal play still uses boyfriend.
 		var controlledChar:Character = controlledCharacter();
 		if (ClientPrefs.data.scriptFeaturesGhostTrail && !note.isSustainNote)
-			backend.GhostTrail.onPlayerSing(controlledChar, Std.int(Math.abs(note.noteData)));
+			backend.GhostTrail.onPlayerSing(controlledChar, note.strumTime);
 		if(cpuControlled && note.ignoreNote && !(ClientPrefs.data.scriptFeaturesOpponentMode && note.hitCausesMiss)) return;
 
 		// 图标挤压: 接住箭头解除 miss 静止(lua goodNoteHit)
