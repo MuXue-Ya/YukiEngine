@@ -350,4 +350,53 @@ class MD3Rounded
 		bd.draw(s, null, null, null, null, true);
 		return bd;
 	}
+	/** 猫爪印(白色, 用 FlxSprite.color 染色) */
+	public static function createPawIcon(size:Int):openfl.display.BitmapData
+	{
+		if (size < 6) size = 6;
+		var bd = new openfl.display.BitmapData(size, size, true, 0x00000000);
+		var s = new openfl.display.Shape();
+		var c:Float = size / 2;
+		s.graphics.beginFill(0xFFFFFF, 1);
+		s.graphics.drawEllipse(c - size * 0.28, c - size * 0.08, size * 0.56, size * 0.42);
+		var toeR:Float = size * 0.14;
+		s.graphics.drawCircle(c - size * 0.3, c - size * 0.2, toeR);
+		s.graphics.drawCircle(c - size * 0.11, c - size * 0.36, toeR);
+		s.graphics.drawCircle(c + size * 0.11, c - size * 0.36, toeR);
+		s.graphics.drawCircle(c + size * 0.3, c - size * 0.2, toeR);
+		s.graphics.endFill();
+		bd.draw(s, null, null, null, null, true);
+		return bd;
+	}
+
+	/** 蝴蝶结(白色, 用 FlxSprite.color 染色, 用于猫娘风格装饰) */
+	public static function createBowIcon(size:Int):openfl.display.BitmapData
+	{
+		if (size < 8) size = 8;
+		var bd = new openfl.display.BitmapData(size, size, true, 0x00000000);
+		var s = new openfl.display.Shape();
+		var c:Float = size / 2;
+		s.graphics.beginFill(0xFFFFFF, 1);
+		s.graphics.moveTo(c - size * 0.06, c + size * 0.05);
+		s.graphics.lineTo(c - size * 0.3, size * 0.92);
+		s.graphics.lineTo(c - size * 0.02, size * 0.76);
+		s.graphics.lineTo(c + size * 0.04, c + size * 0.02);
+		s.graphics.endFill();
+		s.graphics.beginFill(0xFFFFFF, 1);
+		s.graphics.moveTo(c + size * 0.06, c + size * 0.05);
+		s.graphics.lineTo(c + size * 0.3, size * 0.92);
+		s.graphics.lineTo(c + size * 0.02, size * 0.76);
+		s.graphics.lineTo(c - size * 0.04, c + size * 0.02);
+		s.graphics.endFill();
+		s.graphics.beginFill(0xFFFFFF, 1);
+		s.graphics.drawEllipse(c - size * 0.44, c - size * 0.3, size * 0.42, size * 0.5);
+		s.graphics.drawEllipse(c + size * 0.02, c - size * 0.3, size * 0.42, size * 0.5);
+		s.graphics.endFill();
+		s.graphics.beginFill(0xFFFFFF, 1);
+		s.graphics.drawCircle(c, c - size * 0.04, size * 0.12);
+		s.graphics.endFill();
+		bd.draw(s, null, null, null, null, true);
+		return bd;
+	}
+
 }

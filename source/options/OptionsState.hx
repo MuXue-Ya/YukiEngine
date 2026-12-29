@@ -182,7 +182,7 @@ class OptionsState extends MusicBeatState
 
 		// 左面板(分区)
 		leftCard = new FlxSprite(leftX, panelY);
-		leftCard.pixels = FrostPanel.skin(leftW, panelH, 22);
+		leftCard.pixels = FrostPanel.skin(leftW, panelH, 26);
 		leftCard.color = MD3Theme.surfaceContainer;
 		leftCard.alpha = FrostPanel.cardAlpha(1.0);
 		add(leftCard);
@@ -198,7 +198,7 @@ class OptionsState extends MusicBeatState
 
 		// 分类选中胶囊: 在文字下层, 切换分类时平滑滑到新位置
 		catPill = new FlxSprite(leftX + 20, panelY + 28);
-		catPill.pixels = FrostPanel.skin(leftW - 34, 42, 14);
+		catPill.pixels = FrostPanel.skin(leftW - 34, 42, 21);
 		catPill.color = MD3Theme.primaryContainer;
 		catPill.alpha = 0.9;
 		add(catPill);
@@ -225,7 +225,7 @@ class OptionsState extends MusicBeatState
 
 		// 右面板(选项)
 		rightCard = new FlxSprite(rightX, panelY);
-		rightCard.pixels = FrostPanel.skin(FlxG.width - rightX - 36, panelH, 22);
+		rightCard.pixels = FrostPanel.skin(FlxG.width - rightX - 36, panelH, 26);
 		rightCard.color = MD3Theme.surfaceContainer;
 		rightCard.alpha = FrostPanel.cardAlpha(1.0);
 		add(rightCard);
@@ -706,7 +706,7 @@ class OptionsState extends MusicBeatState
 			grpOptions.add(optionText);
 
 			var card:FlxSprite = new FlxSprite(rightX + 24 + 34, rowsStartY + i * rowSpacing - 9);
-			card.pixels = FrostPanel.skin(FlxG.width - rightX - 36 - 48, 48, 14);
+			card.pixels = FrostPanel.skin(FlxG.width - rightX - 36 - 48, 48, 20);
 			card.color = MD3Theme.surfaceContainerHigh;
 			card.alpha = 0;
 			grpCards.add(card);

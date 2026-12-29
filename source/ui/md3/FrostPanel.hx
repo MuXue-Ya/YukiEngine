@@ -40,7 +40,7 @@ class FrostPanel
 		shape.graphics.endFill();
 
 		// 顶部提亮: 圆角内的上缘渐变(裁剪在圆角内)
-		shape.graphics.beginFill(0xFFFFFF, 0.18);
+		shape.graphics.beginFill(0xFFFFFF, 0.26);
 		shape.graphics.drawRoundRect(0, 0, iw, Math.max(ir, 8), ir * 2, ir * 2);
 		shape.graphics.endFill();
 
@@ -48,7 +48,7 @@ class FrostPanel
 
 		// 内描边: 画一个大的圆角环, 用小圆角矩形 subtract 不方便, 直接描 1px 线段
 		var edge = new openfl.display.Shape();
-		edge.graphics.lineStyle(1, 0x766382, 0.12);
+		edge.graphics.lineStyle(1.2, 0xFF8FB8, 0.34);
 		edge.graphics.drawRoundRect(0.5, 0.5, iw - 1, ih - 1, ir * 2 - 1, ir * 2 - 1);
 		edge.graphics.endFill();
 		bd.draw(edge, null, null, null, null, true);

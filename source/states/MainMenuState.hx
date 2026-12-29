@@ -49,6 +49,8 @@ class MainMenuState extends MusicBeatState
 	var bars:Array<FlxSprite> = [];
 
 	var ears:FlxSprite;
+	var bow:FlxSprite;
+	var titlePaw:FlxSprite;
 	var donateText:FlxText;
 	var editBtn:FlxSprite;
 	var editIcon:FlxSprite;
@@ -99,9 +101,19 @@ class MainMenuState extends MusicBeatState
 		ears.color = MD3Theme.primary;
 		add(ears);
 
+		bow = new FlxSprite(214, 76);
+		bow.pixels = MD3Rounded.createBowIcon(42);
+		bow.color = MD3Theme.secondary;
+		add(bow);
+
 		var titleText:FlxText = new FlxText(48, 140, 0, 'YukiEngine', 52);
 		titleText.setFormat(Paths.font('zhongwen.ttf'), 52, MD3Theme.onSurface);
 		add(titleText);
+
+		titlePaw = new FlxSprite(350, 154);
+		titlePaw.pixels = MD3Rounded.createPawIcon(28);
+		titlePaw.color = MD3Theme.primary;
+		add(titlePaw);
 
 		var subText:FlxText = new FlxText(48, 208, 0, backend.YukiVersion.DISPLAY + '  |  Psych Engine ' + psychEngineVersion, 16);
 		subText.setFormat(Paths.font('zhongwen.ttf'), 16, MD3Theme.onSurfaceVariant);
@@ -141,14 +153,14 @@ class MainMenuState extends MusicBeatState
 			var cy:Float = listY + i * (cardH + gap);
 
 			var card:FlxSprite = new FlxSprite(listX, cy);
-			card.pixels = FrostPanel.skin(cardW, cardH, 16);
+			card.pixels = FrostPanel.skin(cardW, cardH, 22);
 			card.color = MD3Theme.surfaceContainer;
 			card.alpha = FrostPanel.cardAlpha(0.85);
 			add(card);
 			cards.push(card);
 
 			var iconBase:FlxSprite = new FlxSprite(listX + 10, cy + 10);
-			iconBase.pixels = FrostPanel.skin(44, 44, 12);
+			iconBase.pixels = FrostPanel.skin(44, 44, 14);
 			iconBase.color = MD3Theme.primaryContainer;
 			add(iconBase);
 			iconBases.push(iconBase);
