@@ -25,7 +25,7 @@ class OpponentModeLogic
 	}
 
 	public static inline function healthDelta(normalDelta:Float, opponentMode:Bool):Float
-		return opponentMode ? -normalDelta : normalDelta;
+		return normalDelta;
 
 	/** true means the final note belongs on the right/original-player visual lane. */
 	public static inline function noteOnRightSide(noteMustPress:Bool, opponentMode:Bool, hasOpponentNotes:Bool):Bool
