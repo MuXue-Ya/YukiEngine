@@ -4399,8 +4399,8 @@ class PlayState extends MusicBeatState
 			{
 				if (ClientPrefs.data.scriptFeaturesOpponentMode)
 				{
-					// 对手模式: 血量 0->2, 到 2 (100%) 判定死亡, 到 0 不会死; 推条加血可直接推到 100%
-					health += 0.023 * pushAmt;
+					// 对手模式: 推条加血, 保留 0.1 血不推到死亡线 (2=100%)
+					if (health < 1.9) health = Math.min(health + 0.023 * pushAmt, 1.9);
 				}
 				else if (health > 0.1)
 					health -= 0.023 * pushAmt;
