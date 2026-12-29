@@ -11,10 +11,10 @@ import ui.md3.MD3Rounded;
 /** 四轨按键统计。显示状态由 PlayState 的判定输入喂入，校准页可复用静态预览。 */
 class KpsCounter extends FlxSpriteGroup
 {
-	static inline var GAP:Int = 8;
-	static inline var KEY_W:Int = 69;
-	static inline var KEY_H:Int = 62;
-	static inline var STATS_H:Int = 52;
+	static inline var GAP:Int = 6;
+	static inline var KEY_W:Int = 60;
+	static inline var KEY_H:Int = 52;
+	static inline var STATS_H:Int = 44;
 	static inline var STATS_TOP:Int = KEY_H + GAP;
 	static inline var STATS_W:Int = KEY_W * 2 + GAP;
 	public static inline var WIDTH:Int = KEY_W * 4 + GAP * 3;
@@ -107,82 +107,82 @@ class KpsCounter extends FlxSpriteGroup
 			labels.push(resolveLabel(lane));
 
 			var border:FlxSprite = new FlxSprite(left, 0);
-			border.pixels = MD3Rounded.createBitmap(KEY_W, KEY_H, 12);
+			border.pixels = MD3Rounded.createBitmap(KEY_W, KEY_H, 10);
 			border.color = solidColor(CARD_BORDER);
 			border.alpha = CARD_BORDER_ALPHA;
 			add(border);
 
 			var fill:FlxSprite = new FlxSprite(left + 1, 1);
-			fill.pixels = MD3Rounded.createBitmap(KEY_W - 2, KEY_H - 2, 11);
+			fill.pixels = MD3Rounded.createBitmap(KEY_W - 2, KEY_H - 2, 9);
 			fill.color = solidColor(CARD_FILL);
 			fill.alpha = CARD_FILL_ALPHA;
 			add(fill);
 			keyFills.push(fill);
 
 			var lit:FlxSprite = new FlxSprite(left + 1, 1);
-			lit.pixels = MD3Rounded.createBitmap(KEY_W - 2, KEY_H - 2, 11);
+			lit.pixels = MD3Rounded.createBitmap(KEY_W - 2, KEY_H - 2, 9);
 			lit.color = solidColor(PINK);
 			lit.alpha = CARD_LIT_ALPHA;
 			lit.visible = false;
 			add(lit);
 			keyLits.push(lit);
 
-			var letterSize:Int = labels[lane].length <= 2 ? 22 : (labels[lane].length <= 4 ? 16 : 12);
-			var letter:FlxText = new FlxText(left, 8, KEY_W, labels[lane], letterSize);
+			var letterSize:Int = labels[lane].length <= 2 ? 20 : (labels[lane].length <= 4 ? 14 : 11);
+			var letter:FlxText = new FlxText(left, 6, KEY_W, labels[lane], letterSize);
 			letter.setFormat(Paths.font('zhongwen.ttf'), letterSize, solidColor(TEXT_MAIN), CENTER);
 			letter.scrollFactor.set();
 			add(letter);
 			keyLetters.push(letter);
 
-			var count:FlxText = new FlxText(left, 39, KEY_W, Std.string(counts[lane]), 11);
-			count.setFormat(Paths.font('zhongwen.ttf'), 11, solidColor(TEXT_DIM), CENTER);
+			var count:FlxText = new FlxText(left, 32, KEY_W, Std.string(counts[lane]), 10);
+			count.setFormat(Paths.font('zhongwen.ttf'), 10, solidColor(TEXT_DIM), CENTER);
 			count.scrollFactor.set();
 			add(count);
 			keyCounts.push(count);
 		}
 
 		var kpsBorder:FlxSprite = new FlxSprite(0, STATS_TOP);
-		kpsBorder.pixels = MD3Rounded.createBitmap(STATS_W, STATS_H, 12);
+		kpsBorder.pixels = MD3Rounded.createBitmap(STATS_W, STATS_H, 10);
 		kpsBorder.color = solidColor(CARD_BORDER);
 		kpsBorder.alpha = CARD_BORDER_ALPHA;
 		add(kpsBorder);
 
 		var kpsFill:FlxSprite = new FlxSprite(1, STATS_TOP + 1);
-		kpsFill.pixels = MD3Rounded.createBitmap(STATS_W - 2, STATS_H - 2, 11);
+		kpsFill.pixels = MD3Rounded.createBitmap(STATS_W - 2, STATS_H - 2, 9);
 		kpsFill.color = solidColor(CARD_FILL);
 		kpsFill.alpha = CARD_FILL_ALPHA;
 		add(kpsFill);
 
-		var kpsLabel:FlxText = new FlxText(0, STATS_TOP + 6, STATS_W, 'KPS', 12);
-		kpsLabel.setFormat(Paths.font('zhongwen.ttf'), 12, solidColor(TEXT_DIM), CENTER);
+		var kpsLabel:FlxText = new FlxText(0, STATS_TOP + 5, STATS_W, 'KPS', 11);
+		kpsLabel.setFormat(Paths.font('zhongwen.ttf'), 11, solidColor(TEXT_DIM), CENTER);
 		kpsLabel.scrollFactor.set();
 		add(kpsLabel);
 
-		kpsText = new FlxText(0, STATS_TOP + 21, STATS_W, '0', 20);
-		kpsText.setFormat(Paths.font('zhongwen.ttf'), 20, solidColor(TEXT_MAIN), CENTER);
+		kpsText = new FlxText(0, STATS_TOP + 19, STATS_W, '0', 18);
+		kpsText.setFormat(Paths.font('zhongwen.ttf'), 18, solidColor(TEXT_MAIN), CENTER);
 		kpsText.scrollFactor.set();
 		add(kpsText);
 
 		var totalX:Float = STATS_W + GAP;
 		var totalBorder:FlxSprite = new FlxSprite(totalX, STATS_TOP);
-		totalBorder.pixels = MD3Rounded.createBitmap(STATS_W, STATS_H, 12);
+		totalBorder.pixels = MD3Rounded.createBitmap(STATS_W, STATS_H, 10);
 		totalBorder.color = solidColor(CARD_BORDER);
 		totalBorder.alpha = CARD_BORDER_ALPHA;
 		add(totalBorder);
 
 		var totalFill:FlxSprite = new FlxSprite(totalX + 1, STATS_TOP + 1);
-		totalFill.pixels = MD3Rounded.createBitmap(STATS_W - 2, STATS_H - 2, 11);
+		totalFill.pixels = MD3Rounded.createBitmap(STATS_W - 2, STATS_H - 2, 9);
 		totalFill.color = solidColor(CARD_FILL);
 		totalFill.alpha = CARD_FILL_ALPHA;
 		add(totalFill);
 
-		var totalLabel:FlxText = new FlxText(totalX, STATS_TOP + 6, STATS_W, 'TOTAL', 12);
-		totalLabel.setFormat(Paths.font('zhongwen.ttf'), 12, solidColor(TEXT_DIM), CENTER);
+		var totalLabel:FlxText = new FlxText(totalX, STATS_TOP + 5, STATS_W, 'TOTAL', 11);
+		totalLabel.setFormat(Paths.font('zhongwen.ttf'), 11, solidColor(TEXT_DIM), CENTER);
 		totalLabel.scrollFactor.set();
 		add(totalLabel);
 
-		totalText = new FlxText(totalX, STATS_TOP + 21, STATS_W, Std.string(total), 20);
-		totalText.setFormat(Paths.font('zhongwen.ttf'), 20, solidColor(TEXT_MAIN), CENTER);
+		totalText = new FlxText(totalX, STATS_TOP + 19, STATS_W, Std.string(total), 18);
+		totalText.setFormat(Paths.font('zhongwen.ttf'), 18, solidColor(TEXT_MAIN), CENTER);
 		totalText.scrollFactor.set();
 		add(totalText);
 
