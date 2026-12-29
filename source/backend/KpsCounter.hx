@@ -11,7 +11,7 @@ import ui.md3.MD3Rounded;
 /** 四轨按键统计。显示状态由 PlayState 的判定输入喂入，校准页可复用静态预览。 */
 class KpsCounter extends FlxSpriteGroup
 {
-	static inline var GAP:Int = 6;
+	static inline var GAP:Int = 0;
 	static inline var KEY_W:Int = 60;
 	static inline var KEY_H:Int = 52;
 	static inline var STATS_H:Int = 44;
