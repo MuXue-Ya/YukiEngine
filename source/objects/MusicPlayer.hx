@@ -39,6 +39,17 @@ class MusicPlayer extends FlxGroup
 	var slowerText:FlxText;
 	var fasterText:FlxText;
 
+	#if mobile
+	var rewBtn:FlxSprite;
+	var pauseBtn:FlxSprite;
+	var fwdBtn:FlxSprite;
+	var resetBtn:FlxSprite;
+	var exitBtn:FlxSprite;
+	var pauseBtnText:FlxText;
+	var mobileButtons:Array<FlxSprite> = [];
+	var mobileTexts:Array<FlxText> = [];
+	#end
+
 	var wasPlaying:Bool;
 
 	var holdPitchTime:Float = 0;
@@ -102,6 +113,20 @@ class MusicPlayer extends FlxGroup
 		fasterText.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSecondaryContainer, flixel.text.FlxTextAlign.CENTER);
 		add(fasterText);
 
+		#if mobile
+		var btnW:Float = 96;
+		var btnH:Float = 36;
+		var btnGap:Float = 10;
+		var btnStartX:Float = cardX + (CARD_W - (btnW * 5 + btnGap * 4)) / 2;
+		var btnY:Float = cardY + 262;
+		rewBtn = makeControlButton(btnStartX, btnY, btnW, btnH, '后退');
+		pauseBtn = makeControlButton(btnStartX + (btnW + btnGap), btnY, btnW, btnH, '暂停');
+		fwdBtn = makeControlButton(btnStartX + (btnW + btnGap) * 2, btnY, btnW, btnH, '前进');
+		resetBtn = makeControlButton(btnStartX + (btnW + btnGap) * 3, btnY, btnW, btnH, '复位');
+		exitBtn = makeControlButton(btnStartX + (btnW + btnGap) * 4, btnY, btnW, btnH, '退出');
+		pauseBtnText = mobileTexts[1];
+		#end
+
 		hintTxt = new FlxText(cardX + 28, cardY + 263, CARD_W - 56, '← → 快进/后退　·　↑ ↓ 倍速　·　R 复位　·　再点试听退出', 12);
 		hintTxt.setFormat(Paths.font('zhongwen.ttf'), 12, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.CENTER);
 		hintTxt.alpha = 0.8;
@@ -118,12 +143,32 @@ class MusicPlayer extends FlxGroup
 		timeTxt.visible = v;
 		progressBar.visible = v;
 		playbackTxt.visible = v;
-		hintTxt.visible = v;
+		hintTxt.visible = #if mobile false #else v #end;
 		slowerBtn.visible = v;
 		fasterBtn.visible = v;
 		slowerText.visible = v;
 		fasterText.visible = v;
+		#if mobile
+		for (btn in mobileButtons) btn.visible = v;
+		for (txt in mobileTexts) txt.visible = v;
+		#end
 	}
+
+	#if mobile
+	function makeControlButton(x:Float, y:Float, w:Float, h:Float, label:String):FlxSprite
+	{
+		var btn:FlxSprite = new FlxSprite(x, y);
+		btn.pixels = MD3Rounded.createBitmap(Std.int(w), Std.int(h), 12);
+		btn.color = MD3Theme.secondaryContainer;
+		add(btn);
+		var txt:FlxText = new FlxText(x, y + 8, w, label, 13);
+		txt.setFormat(Paths.font('zhongwen.ttf'), 13, MD3Theme.onSecondaryContainer, flixel.text.FlxTextAlign.CENTER);
+		add(txt);
+		mobileButtons.push(btn);
+		mobileTexts.push(txt);
+		return btn;
+	}
+	#end
 
 	override function update(elapsed:Float)
 	{
@@ -141,8 +186,21 @@ class MusicPlayer extends FlxGroup
 			songTxt.text = songName;
 
 		positionSong();
-		if (instance.isRateButtonPressed(fasterBtn)) changePlaybackRate(1);
-		if (instance.isRateButtonPressed(slowerBtn)) changePlaybackRate(-1);
+		if (buttonJustPressed(fasterBtn)) changePlaybackRate(1);
+		if (buttonJustPressed(slowerBtn)) changePlaybackRate(-1);
+
+		#if mobile
+		if (buttonJustPressed(rewBtn)) seekBy(-1000);
+		if (buttonJustPressed(fwdBtn)) seekBy(1000);
+		if (buttonJustPressed(pauseBtn)) pauseOrResume(paused);
+		if (buttonJustPressed(resetBtn)) resetPreview();
+		if (buttonJustPressed(exitBtn))
+		{
+			instance.doBack();
+			return;
+		}
+		if (pauseBtnText != null) pauseBtnText.text = paused ? '继续' : '暂停';
+		#end
 
 		if (instance.controls.UI_LEFT_P)
 		{
@@ -255,6 +313,53 @@ class MusicPlayer extends FlxGroup
 			updateTimeTxt();
 		}
 	}
+
+	function buttonJustPressed(button:FlxSprite):Bool
+	{
+		if (button == null || !button.visible) return false;
+		var bx:Float = button.x - 8;
+		var by:Float = button.y - 8;
+		var bw:Float = button.width + 16;
+		var bh:Float = button.height + 16;
+		#if mobile
+		for (touch in FlxG.touches.list)
+			if (touch.justPressed && touch.x >= bx && touch.x <= bx + bw && touch.y >= by && touch.y <= by + bh) return true;
+		#else
+		if (FlxG.mouse.justPressed && FlxG.mouse.x >= bx && FlxG.mouse.x <= bx + bw && FlxG.mouse.y >= by && FlxG.mouse.y <= by + bh) return true;
+		#end
+		return false;
+	}
+
+	#if mobile
+	public function isAnyControlPressed():Bool
+	{
+		if (!playingMusic) return false;
+		if (buttonJustPressed(slowerBtn) || buttonJustPressed(fasterBtn)) return true;
+		return buttonJustPressed(rewBtn) || buttonJustPressed(pauseBtn) || buttonJustPressed(fwdBtn)
+			|| buttonJustPressed(resetBtn) || buttonJustPressed(exitBtn);
+	}
+
+	function seekBy(deltaMs:Float):Void
+	{
+		curTime = FlxG.sound.music.time + deltaMs;
+		if (curTime < 0) curTime = 0;
+		if (curTime > FlxG.sound.music.length) curTime = FlxG.sound.music.length;
+		FlxG.sound.music.time = curTime;
+		if (FreeplayState.vocals != null) FreeplayState.vocals.time = curTime;
+		updateTimeTxt();
+	}
+
+	function resetPreview():Void
+	{
+		playbackRate = 1;
+		setPlaybackRate();
+		curTime = 0;
+		FlxG.sound.music.time = 0;
+		if (FreeplayState.vocals != null) FreeplayState.vocals.time = 0;
+		updateTimeTxt();
+		updatePlaybackTxt();
+	}
+	#end
 
 	public function pauseOrResume(resume:Bool = false)
 	{
