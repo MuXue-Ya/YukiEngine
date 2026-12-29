@@ -22,6 +22,7 @@ import states.TitleState;
 	public var fpsShowPaw:Bool = true;		// 猫爪装饰
 	public var fpsBackground:Bool = true;		// 背景框
 	public var fpsOpacity:Float = 0.85;		// 整体透明度
+	public var fpsScale:Float = 1.0;		// 整体大小倍率
 	public var fpsPosition:String = '左上';	// 左上/右上/左下/右下/顶部居中/底部居中
 	public var fpsOffsetX:Int = 0;			// 水平偏移(游戏像素)
 	public var fpsOffsetY:Int = 0;			// 垂直偏移(游戏像素)
