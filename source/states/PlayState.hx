@@ -2675,6 +2675,8 @@ class PlayState extends MusicBeatState
 				chartIdx = low;
 			}
 		}
+		// 预算按 60fps 设计速率折算：高帧率不再成倍放大每秒的物化量；低帧率保持设计上限
+		var __fpsScale:Float = elapsed * 60;
 		if (generatedMusic && (chartIdx < chartTimes.length || pendingHoldNote != null))
 		{
 			var __pxPerMs:Float = 0.45 * songSpeed / playbackRate;
@@ -2686,12 +2688,14 @@ class PlayState extends MusicBeatState
 			var __filled:Int = 0;
 			var __skipped:Int = 0;
 			var __needsSort:Bool = false;
+			// 不走“卡了反而多补”的正反馈：预算不随 elapsed 超上限放大
+			var __refillBudget:Int = Std.int(Math.min(CHART_REFILL_CAP, Math.max(8, CHART_REFILL_CAP * __fpsScale)));
 
-			// 先续建上一行未完成的长按 sustain 链(每帧最多 CHART_REFILL_CAP 段)
+			// 先续建上一行未完成的长按 sustain 链(每帧最多 __refillBudget 段)
 			if (pendingHoldNote != null)
 			{
 				if (pendingHoldNext <= pendingHoldTotal) __needsSort = true;
-				while (pendingHoldNext <= pendingHoldTotal && __filled < CHART_REFILL_CAP)
+				while (pendingHoldNext <= pendingHoldTotal && __filled < __refillBudget)
 				{
 					makeChartSustain(pendingHoldNext);
 					pendingHoldNext++;
@@ -2731,7 +2735,7 @@ class PlayState extends MusicBeatState
 					chartIdx++;
 					__filled++;
 					if (pendingHoldNote != null) __needsSort = true;
-					if (pendingHoldNote != null || __filled >= CHART_REFILL_CAP) break;
+					if (pendingHoldNote != null || __filled >= __refillBudget) break;
 				}
 			}
 			// 只有生成过长按链/发生乱序时才需要排序；普通按时间推进的谱面行本来就是有序的
@@ -2768,9 +2772,14 @@ class PlayState extends MusicBeatState
 
 			var __spawned:Int = 0;
 			var __unspawnCount:Int = unspawnNotes.length;
+			var __spawnBudget:Int = Std.int(Math.min(NOTE_SPAWN_BUDGET, Math.max(8, NOTE_SPAWN_BUDGET * __fpsScale)));
+			// 临近判定线的音符强制给额外名额，保证操作手感不被生成预算饿死
+			var __hardDeadline:Float = Conductor.songPosition + Conductor.safeZoneOffset;
+			var __hardExtra:Int = Std.int(Math.min(NOTE_SPAWN_BUDGET, Math.max(8, NOTE_SPAWN_BUDGET * __fpsScale)));
 			while (__spawned < __unspawnCount
-				&& __spawned < NOTE_SPAWN_BUDGET
 				&& notes.length < noteLimit
+				&& (__spawned < __spawnBudget
+					|| (unspawnNotes[__spawned].strumTime <= __hardDeadline && __spawned < __spawnBudget + __hardExtra))
 				&& unspawnNotes[__spawned].strumTime - Conductor.songPosition < __time)
 			{
 				var dunceNote:Note = unspawnNotes[__spawned];
