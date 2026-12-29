@@ -60,6 +60,10 @@ class CrashState extends FlxState
 		panel.pixels = MD3Rounded.createBitmap(panelW, panelH, MD3Theme.CORNER_XL);
 		panel.color = MD3Theme.surfaceContainer;
 		add(panel);
+		var panelEars:FlxSprite = new FlxSprite(panelX + panelW / 2 - 26, panelY - 20);
+		panelEars.pixels = MD3Rounded.createCatEars(52, 22);
+		panelEars.color = MD3Theme.primary;
+		add(panelEars);
 
 		var title:FlxText = new FlxText(panelX + 32, panelY + 26, panelW - 64, '出错了', MD3Theme.TYPE_TITLE);
 		title.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_TITLE, MD3Theme.error, FlxTextAlign.LEFT);

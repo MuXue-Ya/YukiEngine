@@ -292,6 +292,11 @@ class TitleState extends MusicBeatState
 		startPaw.pixels = MD3Rounded.createPawIcon(22);
 		startPaw.color = MD3Theme.onPrimary;
 		add(startPaw);
+
+		var startEars:FlxSprite = new FlxSprite(startPill.x + 26, startPill.y - 17);
+		startEars.pixels = MD3Rounded.createCatEars(56, 24);
+		startEars.color = MD3Theme.primary;
+		add(startEars);
 		backend.BootTrace.mark('TitleState startIntro start button created');
 
 		var logo:FlxSprite = new FlxSprite().loadGraphic(Paths.image('logo'));

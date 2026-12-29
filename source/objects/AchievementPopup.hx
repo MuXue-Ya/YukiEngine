@@ -6,6 +6,8 @@ import openfl.geom.Matrix;
 import flash.display.BitmapData;
 import openfl.Lib;
 
+import ui.md3.MD3Theme;
+
 class AchievementPopup extends openfl.display.Sprite {
 	public var onFinish:Void->Void = null;
 	var alphaTween:FlxTween;
@@ -17,19 +19,19 @@ class AchievementPopup extends openfl.display.Sprite {
 		// ===== 卡片底: 与游戏内 MD3 深色卡片同款 =====
 		var W:Float = 440;
 		var H:Float = 132;
-		graphics.beginFill(0x16141C, 0.94);
-		graphics.drawRoundRect(0, 0, W, H, 18, 18);
+		graphics.beginFill(MD3Theme.surfaceContainer, 0.97);
+		graphics.drawRoundRect(0, 0, W, H, 22, 22);
 		graphics.endFill();
-		graphics.lineStyle(1, 0xFFFFFF, 0.10);
-		graphics.drawRoundRect(0.5, 0.5, W - 1, H - 1, 18, 18);
-		graphics.lineStyle(1, 0xFFFFFF, 0.06);
+		graphics.lineStyle(2, MD3Theme.outline, 0.9);
+		graphics.drawRoundRect(1, 1, W - 2, H - 2, 22, 22);
+		graphics.lineStyle(1, MD3Theme.primaryContainer, 0.8);
 		graphics.moveTo(16, 1.5);
 		graphics.lineTo(W - 16, 1.5);
 
 		// 图标底卡
 		graphics.lineStyle();
-		graphics.beginFill(0x2B2930, 1);
-		graphics.drawRoundRect(16, 18, 96, 96, 20, 20);
+		graphics.beginFill(MD3Theme.primaryContainer, 1);
+		graphics.drawRoundRect(16, 18, 96, 96, 22, 22);
 		graphics.endFill();
 
 		// ===== 成就图标 =====
@@ -75,9 +77,17 @@ class AchievementPopup extends openfl.display.Sprite {
 			if(achievement.description != null)  desc = achievement.description;
 		}
 
-		drawLine('成就解锁', 130, 22, 13, 0xCBA7F6, 290);
-		drawLine(name, 130, 42, 19, 0xE6E0E9, 290);
-		drawLine(desc, 130, 76, 12, 0x9C99A6, 290);
+		drawLine('成就解锁', 130, 22, 13, MD3Theme.primary, 290);
+		drawLine(name, 130, 42, 19, MD3Theme.onSurface, 290);
+		drawLine(desc, 130, 76, 12, MD3Theme.onSurfaceVariant, 290);
+		graphics.lineStyle();
+		graphics.beginFill(MD3Theme.primary, 0.9);
+		graphics.drawEllipse(W - 50, 20, 20, 14);
+		graphics.drawCircle(W - 52, 16, 3.6);
+		graphics.drawCircle(W - 44, 11, 3.6);
+		graphics.drawCircle(W - 34, 11, 3.6);
+		graphics.drawCircle(W - 26, 16, 3.6);
+		graphics.endFill();
 		graphics.endFill();
 
 		// other stuff

@@ -186,6 +186,10 @@ class OptionsState extends MusicBeatState
 		leftCard.color = MD3Theme.surfaceContainer;
 		leftCard.alpha = FrostPanel.cardAlpha(1.0);
 		add(leftCard);
+		var leftEars:FlxSprite = new FlxSprite(leftX + leftW / 2 - 24, panelY - 18);
+		leftEars.pixels = MD3Rounded.createCatEars(48, 20);
+		leftEars.color = MD3Theme.primary;
+		add(leftEars);
 
 		// 页标题(与选曲/暂停同一版式): 左上角标题 + 主色短线
 		MD3Page.title(this, '设 置');
@@ -229,6 +233,10 @@ class OptionsState extends MusicBeatState
 		rightCard.color = MD3Theme.surfaceContainer;
 		rightCard.alpha = FrostPanel.cardAlpha(1.0);
 		add(rightCard);
+		var rightEars:FlxSprite = new FlxSprite(rightX + (FlxG.width - rightX - 36) / 2 - 24, panelY - 18);
+		rightEars.pixels = MD3Rounded.createCatEars(48, 20);
+		rightEars.color = MD3Theme.primary;
+		add(rightEars);
 
 		rightTitle = new FlxText(rightX + 28, panelY + 14, 0, inlineCats[0], 24);
 		rightTitle.setFormat(Paths.font("zhongwen.ttf"), 24, MD3Theme.primary, flixel.text.FlxTextAlign.LEFT);

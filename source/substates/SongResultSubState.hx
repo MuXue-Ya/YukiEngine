@@ -68,12 +68,17 @@ class SongResultSubState extends MusicBeatSubstate
 		panel.alpha = FrostPanel.cardAlpha(1);
 		panel.cameras = [cam];
 		visuals.add(panel);
+		var panelEars:FlxSprite = new FlxSprite(x + w / 2 - 27, y - 21);
+		panelEars.pixels = MD3Rounded.createCatEars(54, 22);
+		panelEars.color = MD3Theme.primary;
+		panelEars.cameras = [cam];
+		visuals.add(panelEars);
 
 		var titleSize:Int = compact ? 26 : MD3Theme.TYPE_DISPLAY;
 		var titleY:Float = y + (compact ? 16 : 24);
 		var markSize:Int = compact ? 30 : 38;
-		var mark:FlxSprite = new FlxSprite(x + 28, titleY + 2).loadGraphic(MD3Rounded.createIconStar(markSize, 3));
-		mark.color = MD3Theme.secondary;
+		var mark:FlxSprite = new FlxSprite(x + 30, titleY + 4).loadGraphic(MD3Rounded.createPawIcon(markSize));
+		mark.color = MD3Theme.primary;
 		addVisual(mark, cam);
 
 		var title:FlxText = new FlxText(x + 72, titleY, w - 104, '本曲完成', titleSize);

@@ -34,10 +34,14 @@ class OutdatedState extends MusicBeatState
 		panel.pixels = MD3Rounded.createBitmap(panelW, panelH, MD3Theme.CORNER_XL);
 		panel.color = MD3Theme.surfaceContainer;
 		add(panel);
+		var panelEars:FlxSprite = new FlxSprite(px + panelW / 2 - 26, py - 20);
+		panelEars.pixels = MD3Rounded.createCatEars(52, 22);
+		panelEars.color = MD3Theme.primary;
+		add(panelEars);
 
 		var marker:FlxSprite = new FlxSprite(px + 28, py + 26);
-		marker.pixels = MD3Rounded.createIconSparkle(32, 3);
-		marker.color = MD3Theme.secondary;
+		marker.pixels = MD3Rounded.createPawIcon(32);
+		marker.color = MD3Theme.primary;
 		add(marker);
 		var title:FlxText = new FlxText(px + 72, py + 24, panelW - 104, '发现可用更新', MD3Theme.TYPE_TITLE);
 		title.setFormat(Paths.font('zhongwen.ttf'), MD3Theme.TYPE_TITLE, MD3Theme.onSurface);
