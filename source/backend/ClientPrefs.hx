@@ -54,6 +54,7 @@ import states.TitleState;
 	public var scriptFeaturesSmoothHealth:Bool = true;	// 平滑血条: 血条显示值缓动追真实 health
 	public var scriptFeaturesPushAmount:Float = 0.0;	// 对手推条强度: 对手命中时反向扣血量倍率(0.0-5.0, 0=关闭)
 	public var kpsCounterOffset:Array<Int> = [0, 0];	// KPS 面板位置偏移(延迟与连击校准页可拖拽调整)
+	public var kpsCounts:Array<Int> = [0, 0, 0, 0];	// KPS 小键盘累计按键(A/S/W/D, 退出曲目后保留)
 	#if mobile
 	public var invisibleHitbox:Bool = false;
 	#if !ios public var invisibleButtonPause:Bool = false; #end
