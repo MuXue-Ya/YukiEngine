@@ -3111,20 +3111,19 @@ class PlayState extends MusicBeatState
 
 	public var isDead:Bool = false; //Don't mess with this on Lua!!!
 	function doDeathCheck(?skipHealthCheck:Bool = false) {
-		if (((skipHealthCheck && instakillOnMiss) || health <= 0) && !practiceMode && !isDead)
+		if (((skipHealthCheck && instakillOnMiss) || (ClientPrefs.data.scriptFeaturesOpponentMode ? health >= 2 : health <= 0)) && !practiceMode && !isDead)
 		{
 			var ret:Dynamic = callOnScripts('onGameOver', null, true);
 			if(ret != LuaUtils.Function_Stop) {
 				FlxG.animationTimeScale = 1;
-				var deathActor:Character = controlledCharacter();
-				if (deathActor != null) deathActor.stunned = true;
-				GameOverSubstate.deathSourceX = deathActor != null ? deathActor.getScreenPosition().x : boyfriend.getScreenPosition().x;
-				GameOverSubstate.deathSourceY = deathActor != null ? deathActor.getScreenPosition().y : boyfriend.getScreenPosition().y;
-				GameOverSubstate.deathSourceOffsetX = deathActor != null ? deathActor.positionArray[0] : boyfriend.positionArray[0];
-				GameOverSubstate.deathSourceOffsetY = deathActor != null ? deathActor.positionArray[1] : boyfriend.positionArray[1];
+				// SeiunEngine: GameOverSubstate always uses boyfriend (bf-dead).
+				if (boyfriend != null) boyfriend.stunned = true;
+				GameOverSubstate.deathSourceX = boyfriend.getScreenPosition().x;
+				GameOverSubstate.deathSourceY = boyfriend.getScreenPosition().y;
+				GameOverSubstate.deathSourceOffsetX = boyfriend.positionArray[0];
+				GameOverSubstate.deathSourceOffsetY = boyfriend.positionArray[1];
 				GameOverSubstate.deathSourceValid = true;
-				if (deathActor != null && ClientPrefs.data.scriptFeaturesOpponentMode)
-					GameOverSubstate.deathCharacterOverride = deathActor.curCharacter;
+				GameOverSubstate.deathCharacterOverride = '';
 				deathCounter++;
 
 				paused = true;
@@ -3518,19 +3517,19 @@ class PlayState extends MusicBeatState
 		if(!startingSong) {
 			notes.forEach(function(daNote:Note) {
 				if(daNote.strumTime < songLength - Conductor.safeZoneOffset) {
-					health -= 0.05 * healthLoss;
+					health += backend.OpponentModeLogic.healthDelta(-0.05 * healthLoss, ClientPrefs.data.scriptFeaturesOpponentMode);
 				}
 			});
 			for (daNote in unspawnNotes) {
 				if(daNote.strumTime < songLength - Conductor.safeZoneOffset) {
-					health -= 0.05 * healthLoss;
+					health += backend.OpponentModeLogic.healthDelta(-0.05 * healthLoss, ClientPrefs.data.scriptFeaturesOpponentMode);
 				}
 			}
 			// 数据层: 尚未实例化的行同样参与结束扣血判定
 			var ci:Int = chartIdx;
 			while (ci < chartTimes.length) {
 				if (chartTimes[ci] < songLength - Conductor.safeZoneOffset)
-					health -= 0.05 * healthLoss;
+					health += backend.OpponentModeLogic.healthDelta(-0.05 * healthLoss, ClientPrefs.data.scriptFeaturesOpponentMode);
 				ci++;
 			}
 
@@ -4459,7 +4458,7 @@ class PlayState extends MusicBeatState
 		RecalculateRating(true);
 
 		// The note owner determines which character reacts to a miss.
-		var missBoyfriendSide:Bool = note == null ? ClientPrefs.data.scriptFeaturesOpponentMode
+		var missBoyfriendSide:Bool = note == null ? !ClientPrefs.data.scriptFeaturesOpponentMode
 			: backend.OpponentModeLogic.noteVocalIsBoyfriend(note.mustPress, ClientPrefs.data.scriptFeaturesOpponentMode);
 		var char:Character = missBoyfriendSide ? boyfriend : dad;
 		if((note != null && note.gfNote) || (SONG.notes[curSection] != null && SONG.notes[curSection].gfSection)) char = gf;
@@ -4543,7 +4542,7 @@ class PlayState extends MusicBeatState
 		if (health > 0.1)
 		{
 			var pushAmt:Float = ClientPrefs.data.scriptFeaturesPushAmount;
-			if (pushAmt > 0 && !(ClientPrefs.getGameplaySetting('opponentpush') == false))
+			if (pushAmt > 0 && !ClientPrefs.data.scriptFeaturesOpponentMode && !(ClientPrefs.getGameplaySetting('opponentpush') == false))
 				health -= 0.023 * pushAmt;
 		}
 		var oppLane:Int = Std.int(Math.abs(note.noteData)) % 4;

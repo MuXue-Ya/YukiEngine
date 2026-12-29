@@ -1,6 +1,6 @@
 package backend;
 
-/** Pure runtime ownership and health mapping for opponent-play mode. */
+/** SeiunEngine playOpponent semantics: flip mustPress at chart load and invert health/death. */
 class OpponentModeLogic
 {
 	public static inline function originalPlayerMustPress(sectionMustHit:Bool, rawNoteData:Int):Bool
@@ -14,19 +14,23 @@ class OpponentModeLogic
 		return false;
 	}
 
+	/** SeiunEngine: `if (playOpponent) gottaHitNote = !gottaHitNote;` */
 	public static inline function mapMustPress(originalPlayerSide:Bool, opponentMode:Bool, songHasOpponentNotes:Bool):Bool
-		return !opponentMode ? originalPlayerSide : (songHasOpponentNotes ? !originalPlayerSide : true);
+		return opponentMode ? !originalPlayerSide : originalPlayerSide;
 
+	/** SeiunEngine: health gain/loss and death check are all inverted. */
 	public static inline function healthDelta(normalDelta:Float, opponentMode:Bool):Float
-		return normalDelta;
+		return opponentMode ? -normalDelta : normalDelta;
 
+	/** SeiunEngine: no extra note X offset; the strum group decides left/right. */
 	public static inline function noteOnRightSide(noteMustPress:Bool, opponentMode:Bool, hasOpponentNotes:Bool):Bool
-		return opponentMode ? (hasOpponentNotes && !noteMustPress) : noteMustPress;
+		return !opponentMode && noteMustPress;
 
+	/** SeiunEngine: the controlled performer is dad (left side). */
 	public static inline function controlledNoteActorIsBoyfriend(opponentMode:Bool):Bool
-		return opponentMode;
+		return false;
 
+	/** SeiunEngine: mustPress was flipped at load time, so note actor follows mustPress directly. */
 	public static inline function noteVocalIsBoyfriend(noteMustPress:Bool, opponentMode:Bool):Bool
 		return noteMustPress;
-
 }
