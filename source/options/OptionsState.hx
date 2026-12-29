@@ -122,6 +122,7 @@ class OptionsState extends MusicBeatState
 	var _bgFile:FileReference;
 
 	var changedMusic:Bool = false;
+	var pendingGraphicsRebuild:Bool = false;
 	var touchAcceptFlag:Bool = false;
 	var touchValueFlag:Int = 0;
 	var touchStartY:Float = 0;
@@ -454,6 +455,13 @@ class OptionsState extends MusicBeatState
 		var arr:Array<Option> = [];
 		function addOption(o:Option) arr.push(o);
 
+		#if !mobile
+		var presetOpt:Option = new Option('画质预设:', "一键切换 PC 画质档位：\n性能优先 = 低画质 + 关抗锯齿/着色器\n均衡 = 恢复默认画质\n画质优先 = 开抗锯齿/着色器 + GPU 缓存\n部分项目在下次进歌或切换界面后完全生效。",
+			'pcQualityPreset', 'string', ['自定义', '性能优先', '均衡', '画质优先']);
+		presetOpt.onChange = onChangePcQualityPreset;
+		addOption(presetOpt);
+		#end
+
 		var option:Option = new Option('低画质', '开启后减少背景细节，\n缩短加载时间并提升性能。', 'lowQuality', 'bool');
 		addOption(option);
 
@@ -523,6 +531,36 @@ class OptionsState extends MusicBeatState
 			if(sprite != null && (sprite is FlxSprite) && !(sprite is FlxText))
 				sprite.antialiasing = ClientPrefs.data.antialiasing;
 		}
+	}
+
+	function onChangePcQualityPreset()
+	{
+		var preset:String = ClientPrefs.data.pcQualityPreset;
+		if (preset == '自定义') return;
+		if (preset == '性能优先')
+		{
+			ClientPrefs.data.lowQuality = true;
+			ClientPrefs.data.antialiasing = false;
+			ClientPrefs.data.shaders = false;
+			ClientPrefs.data.cacheOnGPU = false;
+		}
+		else if (preset == '画质优先')
+		{
+			ClientPrefs.data.lowQuality = false;
+			ClientPrefs.data.antialiasing = true;
+			ClientPrefs.data.shaders = true;
+			ClientPrefs.data.cacheOnGPU = true;
+		}
+		else
+		{
+			ClientPrefs.data.lowQuality = ClientPrefs.defaultData.lowQuality;
+			ClientPrefs.data.antialiasing = ClientPrefs.defaultData.antialiasing;
+			ClientPrefs.data.shaders = ClientPrefs.defaultData.shaders;
+			ClientPrefs.data.cacheOnGPU = ClientPrefs.defaultData.cacheOnGPU;
+		}
+		ClientPrefs.saveSettings();
+		onChangeAntiAliasing();
+		pendingGraphicsRebuild = true;
 	}
 
 	function onChangePauseMusic()
@@ -966,6 +1004,12 @@ class OptionsState extends MusicBeatState
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
+
+		if (pendingGraphicsRebuild)
+		{
+			pendingGraphicsRebuild = false;
+			if (allCats[curCat] == '图像设置') rebuildOptions('图像设置');
+		}
 
 		// A4: 滑条落盘防抖 —— 停止拖动 0.4s 后才真正写盘
 		if (sliderSavePending)

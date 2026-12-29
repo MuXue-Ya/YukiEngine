@@ -28,6 +28,7 @@ import states.TitleState;
 	public var fpsOffsetY:Int = 0;			// 垂直偏移(游戏像素)
 	public var frostUI:Bool = true;	// 毛玻璃界面: 菜单卡片半透明磨砂风, 关闭退回实色卡片
 	public var uiTheme:String = '猫爪软糖';	// 界面配色主题, 见 ui.md3.MD3Theme
+	public var pcQualityPreset:String = '自定义';	// PC 画质预设: 自定义/性能优先/均衡/画质优先
 	public var compatMode:String = '自动';	// mod script compatibility: 自动 / 0.6.3 / 0.7.3 / 1.0.4
 	public var perfDiag:Bool = false;	// 性能诊断: 下一首歌逐帧记录耗时到 debug/perf_log.md, 曲终自动关闭
 	public var turboMode:Bool = false;	// Turbo 性能模式: 密集谱面折叠 + 数据层批量结算, 强制 Botplay
