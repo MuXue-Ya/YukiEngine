@@ -24,7 +24,7 @@ class KpsCounter extends FlxSpriteGroup
 	static inline var TRAIL_W:Int = KEY_W;
 	static inline var TRAIL_SPEED:Float = 120;
 	static inline var TRAIL_FADE:Float = 0.4;
-	static inline var TRAIL_ALPHA:Float = 0.55;
+	static inline var TRAIL_ALPHA:Float = 0.35;
 	static inline var MAX_TRAILS:Int = 8;
 	static var LABELS:Array<String> = ['A', 'S', 'W', 'D'];
 	static inline var PINK:Int = 0xFFFF7AB8;
