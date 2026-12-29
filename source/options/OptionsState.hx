@@ -193,14 +193,14 @@ class OptionsState extends MusicBeatState
 		// 左面板底部版本信息(与主菜单左下角呼应, 填充导航卡留白)
 		var verText:FlxText = new FlxText(leftX + 24, panelY + panelH - 32, leftW - 48, backend.YukiVersion.DISPLAY, 13);
 		verText.setFormat(Paths.font("zhongwen.ttf"), 13, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.LEFT);
-		verText.alpha = 1.0;
+		verText.alpha = 0.55;
 		add(verText);
 
 		// 分类选中胶囊: 在文字下层, 切换分类时平滑滑到新位置
 		catPill = new FlxSprite(leftX + 20, panelY + 28);
 		catPill.pixels = FrostPanel.skin(leftW - 34, 42, 21);
 		catPill.color = MD3Theme.primaryContainer;
-		catPill.alpha = 1.0;
+		catPill.alpha = 0.9;
 		add(catPill);
 
 		catIcons = new FlxTypedGroup<FlxSprite>();
@@ -244,7 +244,7 @@ class OptionsState extends MusicBeatState
 
 		catCount = new FlxText(rightX + 28, panelY + 40, FlxG.width - rightX - 36 - 56, "", 15);
 		catCount.setFormat(Paths.font("zhongwen.ttf"), 15, MD3Theme.onSurfaceVariant, flixel.text.FlxTextAlign.RIGHT);
-		catCount.alpha = 1.0;
+		catCount.alpha = 0.8;
 		add(catCount);
 
 		grpCards = new FlxTypedGroup<FlxSprite>();
@@ -267,7 +267,7 @@ class OptionsState extends MusicBeatState
 		descBar = new FlxSprite(rightX + 34, panelY + panelH - 120);
 		descBar.pixels = MD3Rounded.createBitmap(3, 140, 1);
 		descBar.color = MD3Theme.primary;
-		descBar.alpha = 1.0;
+		descBar.alpha = 0.8;
 		descBarRect = FlxRect.get(0, 0, 3, 0);
 		descBar.clipRect = descBarRect;
 		add(descBar);
@@ -900,7 +900,7 @@ class OptionsState extends MusicBeatState
 			if (titleK > 0.995) titleK = 1;
 			rightTitle.alpha = titleK;
 			rightTitle.x = rightX + 28 + (1 - titleK) * 18;
-			catCount.alpha = titleK;
+			catCount.alpha = 0.8 * titleK;
 		}
 		if (headK < 1)
 		{
@@ -914,7 +914,7 @@ class OptionsState extends MusicBeatState
 			descK += (1 - descK) * (1 - Math.exp(-elapsed * 16));
 			if (descK > 0.995) descK = 1;
 			descText.alpha = descK;
-			descBar.alpha = descK;
+			descBar.alpha = 0.8 * descK;
 		}
 
 		// ===== 选项行: 错峰入场(右滑+淡入) + 滚动定位 + 选中高亮 =====
@@ -938,7 +938,7 @@ class OptionsState extends MusicBeatState
 			row.y = FlxMath.lerp(rowY, row.y, Math.exp(-elapsed * 14));
 			row.x = rightX + 66 + (1 - k) * 34;
 			var sel:Bool = (i == curSelected);
-			row.alpha = k;
+			row.alpha = (sel ? 1 : 0.58) * k;
 			// 卡片高48, 底边不得越过说明框顶部, 避免盖住最后一行
 			row.visible = (rowY >= panelY + 48 && rowY + 48 <= panelY + panelH - 132);
 			if (optionCards[i] != null)
@@ -948,7 +948,7 @@ class OptionsState extends MusicBeatState
 				card.y = row.y - 9;
 				card.visible = row.visible;
 				card.color = sel ? MD3Theme.primaryContainer : MD3Theme.surfaceContainerHigh;
-				card.alpha = (sel ? 1.0 : FrostPanel.cardAlpha(1.0)) * k;
+				card.alpha = (sel ? 1.0 : FrostPanel.cardAlpha(0.65)) * k;
 			}
 		}
 
@@ -1007,7 +1007,7 @@ class OptionsState extends MusicBeatState
 					var disp:String = opt.displayFormat;
 					valueTexts[i].text = disp.replace('%v', Std.string(val)).replace('%d', Std.string(opt.defaultValue));
 				}
-				valueTexts[i].alpha = k;
+				valueTexts[i].alpha = ((i == curSelected) ? 1 : 0.6) * k;
 			}
 		}
 
@@ -1027,13 +1027,13 @@ class OptionsState extends MusicBeatState
 			ct.y = panelY + 28 + i * 56;
 			var sel:Bool = (i == curCat);
 			ct.color = sel ? MD3Theme.primary : MD3Theme.onSurfaceVariant;
-			ct.alpha = 1;
+			ct.alpha = sel ? 1 : 0.78;
 			var ic = catIcons.members[i];
 			if (ic != null)
 			{
 				ic.y = ct.y + 3;
 				ic.color = sel ? MD3Theme.primary : MD3Theme.onSurfaceVariant;
-				ic.alpha = 1;
+				ic.alpha = sel ? 1 : 0.7;
 			}
 		}
 

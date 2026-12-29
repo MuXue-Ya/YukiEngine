@@ -134,7 +134,7 @@ class PauseSubState extends MusicBeatSubstate
 		badgeCard = new FlxSprite(badgeX, 16);
 		badgeCard.pixels = FrostPanel.skin(96, 30, 15);
 		badgeCard.color = MD3Theme.primaryContainer;
-		badgeCard.alpha = 1.0;
+		badgeCard.alpha = 0.92;
 		add(badgeCard);
 		badgeText = new FlxText(badgeX, 22, 96, '', 14);
 		badgeText.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onPrimaryContainer, flixel.text.FlxTextAlign.CENTER);
@@ -154,7 +154,7 @@ class PauseSubState extends MusicBeatSubstate
 		add(leftPanel);
 		var leftCap:FlxText = new FlxText(ROW_X, PANEL_Y + 12, 0, '菜单', 14);
 		leftCap.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSurfaceVariant);
-		leftCap.alpha = 1.0;
+		leftCap.alpha = 0.9;
 		add(leftCap);
 
 		// ===== 右面板: 歌曲信息/计数/评分 =====
@@ -165,7 +165,7 @@ class PauseSubState extends MusicBeatSubstate
 		add(rightPanel);
 		var rightCap:FlxText = new FlxText(RIGHT_X + 20, PANEL_Y + 12, 0, '歌曲信息', 14);
 		rightCap.setFormat(Paths.font('zhongwen.ttf'), 14, MD3Theme.onSurfaceVariant);
-		rightCap.alpha = 1.0;
+		rightCap.alpha = 0.9;
 		add(rightCap);
 		buildInfoPanel();
 
@@ -175,7 +175,7 @@ class PauseSubState extends MusicBeatSubstate
 		missingTextBG = new FlxSprite().makeGraphic(1, 1, MD3Theme.surfaceContainer);
 		missingTextBG.scale.set(FlxG.width, FlxG.height);
 		missingTextBG.updateHitbox();
-		missingTextBG.alpha = 1.0;
+		missingTextBG.alpha = 0.98;
 		missingTextBG.visible = false;
 		add(missingTextBG);
 
@@ -597,7 +597,7 @@ class PauseSubState extends MusicBeatSubstate
 		{
 			var sel:Bool = (j == curSelected);
 			rowCards[j].color = sel ? MD3Theme.primaryContainer : MD3Theme.surfaceContainerHigh;
-			rowCards[j].alpha = sel ? 1.0 : FrostPanel.cardAlpha(1.0);
+			rowCards[j].alpha = sel ? 1.0 : FrostPanel.cardAlpha(0.85);
 			if (j < rowLabels.length && rowLabels[j] != null)
 				rowLabels[j].color = sel ? MD3Theme.onPrimaryContainer : MD3Theme.onSurface;
 		}

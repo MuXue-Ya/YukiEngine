@@ -43,7 +43,7 @@ class MasterEditorMenu extends MusicBeatState
 		MD3Page.ambient(this);
 		var header = MD3Page.compactHeader(this, '编辑器');
 		headerBack = header.bg;
-		MD3Page.card(this, 56, 132, 760, 484, MD3Theme.CORNER_LG, MD3Theme.surfaceContainer, 1.0);
+		MD3Page.card(this, 56, 132, 760, 484, MD3Theme.CORNER_LG, MD3Theme.surfaceContainer, 0.96);
 
 		grpTexts = new FlxTypedGroup<FlxText>();
 
@@ -53,7 +53,7 @@ class MasterEditorMenu extends MusicBeatState
 			var rowBg:FlxSprite = new FlxSprite(76, rowY);
 			rowBg.pixels = MD3Rounded.createBitmap(720, 52, MD3Theme.CORNER_MD);
 			rowBg.color = i == curSelected ? MD3Theme.primaryContainer : MD3Theme.surfaceContainerHigh;
-			rowBg.alpha = 1.0;
+			rowBg.alpha = 0.96;
 			rowBg.scrollFactor.set();
 			optionCards.push(rowBg);
 			add(rowBg);
@@ -68,7 +68,7 @@ class MasterEditorMenu extends MusicBeatState
 		var textBG:FlxSprite = new FlxSprite(36, FlxG.height - 54);
 		textBG.pixels = MD3Rounded.createBitmap(FlxG.width - 72, 42, MD3Theme.CORNER_MD);
 		textBG.color = MD3Theme.primaryContainer;
-		textBG.alpha = 1.0;
+		textBG.alpha = 0.96;
 		add(textBG);
 
 		directoryTxt = new FlxText(textBG.x, textBG.y + 4, FlxG.width, '', 32);

@@ -48,7 +48,7 @@ import states.TitleState;
 	// ===== 脚本功能专区(原生化常用 modchart Lua) =====
 	public var scriptFeaturesGhostTrail:Bool = false;	// 角色残影: 唱箭头时角色身后生成染色幻影
 	public var scriptFeaturesKpsCounter:Bool = false;	// KPS 统计: 屏幕角落显示按键次数/KPS/总数
-	public var scriptFeaturesKpsOpacity:Float = 1.0;	// KPS 面板透明度
+	public var scriptFeaturesKpsOpacity:Float = 0.72;	// KPS 面板透明度
 	public var scriptFeaturesSpaceAction:Bool = false;	// 空格动作: 打歌中按空格让玩家角色做一次动作
 	public var scriptFeaturesOpponentMode:Bool = false;	// 游玩对手谱面: 玩家与对手位互换(镜像谱面)
 	public var scriptFeaturesSmoothHealth:Bool = true;	// 平滑血条: 血条显示值缓动追真实 health
@@ -199,8 +199,6 @@ class ClientPrefs {
 			if (key != 'gameplaySettings' && Reflect.hasField(FlxG.save.data, key))
 				Reflect.setField(data, key, Reflect.field(FlxG.save.data, key));
 		
-		if (data.scriptFeaturesKpsOpacity == 0.72) data.scriptFeaturesKpsOpacity = 1.0;
-
 		if(Main.fpsVar != null)
 			Main.fpsVar.visible = data.showFPS;
 

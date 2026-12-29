@@ -145,7 +145,7 @@ class GameplayChangersSubstate extends MusicBeatSubstate
 		cameras = [pageCam];
 
 		var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, MD3Theme.surface);
-		bg.alpha = 1.0;
+		bg.alpha = 0.98;
 		add(bg);
 		MD3Page.ambient(this);
 
