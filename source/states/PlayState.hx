@@ -2533,10 +2533,12 @@ class PlayState extends MusicBeatState
 			if (__preTime < 500) __preTime = 500;
 			var __filled:Int = 0;
 			var __skipped:Int = 0;
+			var __needsSort:Bool = false;
 
 			// 先续建上一行未完成的长按 sustain 链(每帧最多 CHART_REFILL_CAP 段)
 			if (pendingHoldNote != null)
 			{
+				if (pendingHoldNext <= pendingHoldTotal) __needsSort = true;
 				while (pendingHoldNext <= pendingHoldTotal && __filled < CHART_REFILL_CAP)
 				{
 					makeChartSustain(pendingHoldNext);
@@ -2576,11 +2578,12 @@ class PlayState extends MusicBeatState
 					makeChartNote(chartIdx);
 					chartIdx++;
 					__filled++;
+					if (pendingHoldNote != null) __needsSort = true;
 					if (pendingHoldNote != null || __filled >= CHART_REFILL_CAP) break;
 				}
 			}
-			// 批量生成后按时间排序: sustain 链 piece 会跨越后续行的本体时间
-			if (__filled > 0) unspawnNotes.sort(sortByTime);
+			// 只有生成过长按链/发生乱序时才需要排序；普通按时间推进的谱面行本来就是有序的
+			if (__filled > 0 && __needsSort) unspawnNotes.sort(sortByTime);
 		}
 
 		// unspawnNotes 里超期的行(被上限挡住没来得及物化的)整批丢弃, 不让队列/排序无限膨胀
@@ -2612,12 +2615,13 @@ class PlayState extends MusicBeatState
 			if (_visHorizonMs > 0 && __time > _visHorizonMs) __time = _visHorizonMs;
 
 			var __spawned:Int = 0;
-			while (unspawnNotes.length > 0
-				&& unspawnNotes[0].strumTime - Conductor.songPosition < __time
+			var __unspawnCount:Int = unspawnNotes.length;
+			while (__spawned < __unspawnCount
 				&& __spawned < NOTE_SPAWN_BUDGET
-				&& notes.length < noteLimit)
+				&& notes.length < noteLimit
+				&& unspawnNotes[__spawned].strumTime - Conductor.songPosition < __time)
 			{
-				var dunceNote:Note = unspawnNotes[0];
+				var dunceNote:Note = unspawnNotes[__spawned];
 				notes.addFast(dunceNote);	// Seiun 式 O(1) 追加, 免 add() 的 indexOf/getFirstNull O(n) 扫描
 				if (turboModeActive) addTurboActiveNote(dunceNote);
 				dunceNote.spawned = true;
@@ -2628,11 +2632,10 @@ class PlayState extends MusicBeatState
 				#end
 				callOnLuas('onSpawnNote', [__noteIdx, dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
 				callOnHScript('onSpawnNote', [dunceNote]);
-
-				var __index:Int = (unspawnNotes[0] == dunceNote) ? 0 : unspawnNotes.indexOf(dunceNote);
-				unspawnNotes.splice(__index, 1);
 				__spawned++;
 			}
+			// 一次移除本帧生成的前缀，避免每生成一个音符都 splice 一次 O(n) 搬移
+			if (__spawned > 0) unspawnNotes.splice(0, __spawned);
 		}
 		if (__phaseChart0 > 0) backend.PerfProbe.addUpdatePhaseMs(2, haxe.Timer.stamp() * 1000 - __phaseChart0);
 		if (backend.PerfProbe.enabled)
