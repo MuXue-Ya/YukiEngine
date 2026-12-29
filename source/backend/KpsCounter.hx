@@ -278,7 +278,7 @@ class KpsCounter extends FlxSpriteGroup
 			{
 				active.scale.y = Math.min(FlxG.height / 8, active.scale.y + elapsed * TRAIL_SPEED / 8);
 				active.updateHitbox();
-				active.setPosition(x + lane * (KEY_W + GAP) + (KEY_W - TRAIL_W) * 0.5, y + KEY_H - active.height);
+				active.setPosition(x + lane * (KEY_W + GAP) + (KEY_W - TRAIL_W) * 0.5, y - active.height);
 			}
 
 			var index:Int = trails[lane].length;
