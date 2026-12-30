@@ -571,6 +571,9 @@ class Note extends FlxSprite
 			if (_animCacheKey == targetKey && frames != null)
 			{
 				// 同一首歌里皮肤/长按类型没变：池复用不需要再解析图集和重建动画，只恢复缩放/锚点
+				// 先回到图集第 0 帧，和完整 reloadNote 的起始帧保持一致；
+				// 否则复用时会沿用上次的 hold/holdend 帧，initNote 用宽度算 offsetX 时会把长按条横向推偏。
+				if (frames.frames != null && frames.numFrames > 0) frame = frames.frames[0];
 				// 用 frameWidth 而不是 width：resetForReuse 只把 scale 复位成 1，width 还停留在上一次缩放后的值；
 				// 用旧 width 会让复用一次缩一次，箭头越打越小。
 				setGraphicSize(Std.int(frameWidth * 0.7));
