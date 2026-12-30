@@ -714,7 +714,9 @@ class Note extends FlxSprite
 
 	override function update(elapsed:Float)
 	{
-		super.update(elapsed);
+		// 单帧音符不需要每帧跑 FlxSprite 动画更新; 多帧皮肤仍保留动画。
+		if (animation.curAnim != null && animation.curAnim.numFrames > 1)
+			super.update(elapsed);
 
 		if (mustPress)
 		{
@@ -757,9 +759,19 @@ class Note extends FlxSprite
 		distance = (0.45 * (Conductor.songPosition - strumTime) * songSpeed * multSpeed);
 		if (!myStrum.downScroll) distance *= -1;
 
-		var angleDir = strumDirection * Math.PI / 180;
-		var dirCos:Float = (cosDir != null) ? cosDir : Math.cos(angleDir);
-		var dirSin:Float = (sinDir != null) ? sinDir : Math.sin(angleDir);
+		var dirCos:Float;
+		var dirSin:Float;
+		if (cosDir != null && sinDir != null)
+		{
+			dirCos = cosDir;
+			dirSin = sinDir;
+		}
+		else
+		{
+			var angleDir:Float = strumDirection * Math.PI / 180;
+			dirCos = (cosDir != null) ? cosDir : Math.cos(angleDir);
+			dirSin = (sinDir != null) ? sinDir : Math.sin(angleDir);
+		}
 		if (copyAngle)
 			angle = strumDirection - 90 + strumAngle + offsetAngle;
 
