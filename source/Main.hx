@@ -166,6 +166,11 @@ class Main extends Sprite
 		Controls.instance = new Controls();
 		ClientPrefs.loadDefaultKeys();
 		#if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
+		#if mobile
+		// Android 的 SDL 主循环在部分机型上不遵守 stage.frameRate(vsync 关闭时尤其明显),
+		// 先放一个无画面的限帧节点, 在每个原生帧最前面按用户帧率休眠补齐间隔。
+		addChild(new MobileFrameLimiter());
+		#end
 		addChild(new FlxGame(game.width, game.height, game.initialState, #if (flixel < "5.0.0") game.zoom, #end game.framerate, game.framerate,
 			game.skipSplash, game.startFullscreen));
 
@@ -562,3 +567,32 @@ class Main extends Sprite
 	}
 	#end
 }
+
+#if mobile
+private class MobileFrameLimiter extends openfl.display.Sprite
+{
+	var lastFrame:Float = 0;
+
+	private override function __enterFrame(deltaTime:Float):Void
+	{
+		var target:Int = ClientPrefs.data != null ? ClientPrefs.data.framerate : 0;
+		if (target <= 0)
+		{
+			lastFrame = 0;
+			return;
+		}
+
+		var now:Float = haxe.Timer.stamp();
+		if (lastFrame > 0 && now - lastFrame < 1.0)
+		{
+			var wait:Float = 1.0 / target - (now - lastFrame);
+			if (wait > 0.0002)
+			{
+				Sys.sleep(wait);
+				now = haxe.Timer.stamp();
+			}
+		}
+		lastFrame = now;
+	}
+}
+#end
