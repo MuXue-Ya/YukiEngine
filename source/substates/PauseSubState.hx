@@ -56,6 +56,7 @@ class PauseSubState extends MusicBeatSubstate
 	var backIcon:FlxSprite;
 
 	var rowCards:Array<FlxSprite> = [];
+	var rowOutlines:Array<FlxSprite> = [];
 	var rowLabels:Array<FlxText> = [];
 	var rowValues:Array<FlxText> = [];
 	var rowSwitches:Array<MD3Switch> = [];
@@ -598,6 +599,8 @@ class PauseSubState extends MusicBeatSubstate
 			var sel:Bool = (j == curSelected);
 			rowCards[j].color = sel ? MD3Theme.primaryContainer : MD3Theme.surfaceContainerHigh;
 			rowCards[j].alpha = sel ? 1.0 : FrostPanel.cardAlpha(0.85);
+			if (j < rowOutlines.length && rowOutlines[j] != null)
+				rowOutlines[j].alpha = sel ? 1.0 : 0.0;
 			if (j < rowLabels.length && rowLabels[j] != null)
 				rowLabels[j].color = sel ? MD3Theme.onPrimaryContainer : MD3Theme.onSurface;
 		}
@@ -622,6 +625,7 @@ class PauseSubState extends MusicBeatSubstate
 		}
 		allRowMembers.resize(0);
 		rowCards.resize(0);
+		rowOutlines.resize(0);
 		rowMembers.resize(0);
 		firstVisibleRow = 0;
 		rowLabels.resize(0);
@@ -640,6 +644,15 @@ class PauseSubState extends MusicBeatSubstate
 			var rowStart:Int = allRowMembers.length;
 			var key:String = menuItems[i];
 			var cy:Float = ROW_TOP + i * ROW_PITCH;
+
+			// 选中描边放在卡片后面, 露出 2px 边框
+			var outline:FlxSprite = new FlxSprite(ROW_X - 2, cy - 2);
+			outline.pixels = MD3Rounded.createBitmap(ROW_W + 4, ROW_H + 4, 16);
+			outline.color = MD3Theme.primary;
+			outline.alpha = 0;
+			add(outline);
+			allRowMembers.push(outline);
+			rowOutlines.push(outline);
 
 			var card:FlxSprite = new FlxSprite(ROW_X, cy);
 			card.pixels = FrostPanel.skin(ROW_W, ROW_H, 14);

@@ -3044,6 +3044,13 @@ class PlayState extends MusicBeatState
 	var iconsAnimations:Bool = true;
 	function set_health(value:Float):Float // You can alter how icon animations work here
 	{
+		// 血量始终夹在血条范围内: 对手模式下玩家命中会减血, 不夹下限会出现负血量,
+		// 血条早就满格但对手推条要先把负血量补回 0, 低倍率看起来就像不推条。
+		var minHealth:Float = (healthBar != null && healthBar.bounds != null) ? healthBar.bounds.min : 0;
+		var maxHealth:Float = (healthBar != null && healthBar.bounds != null) ? healthBar.bounds.max : 2;
+		if (value < minHealth) value = minHealth;
+		if (value > maxHealth) value = maxHealth;
+
 		if(!iconsAnimations || healthBar == null || !healthBar.enabled || healthBar.valueFunction == null)
 		{
 			health = value;
