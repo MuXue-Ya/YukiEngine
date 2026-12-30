@@ -4565,13 +4565,16 @@ class PlayState extends MusicBeatState
 			var pushAmt:Float = ClientPrefs.data.scriptFeaturesPushAmount;
 			if (pushAmt > 0 && !(ClientPrefs.getGameplaySetting('opponentpush') == false))
 			{
+				// x1 必须能在玩家满命中回血后仍推动血条: 玩家每命中回复 0.023*healthGain,
+				// 推条量先把这部分抵消掉, 再叠加 0.023*pushAmt 的净推动量, 否则 x1 会被完全抵消。
+				var pushStep:Float = 0.023 * pushAmt + 0.023 * Math.max(0, healthGain);
 				if (ClientPrefs.data.scriptFeaturesOpponentMode)
 				{
 					// 对手模式: 推条加血, 保留 0.1 血不推到死亡线 (2=100%)
-					if (health < 1.9) health = Math.min(health + 0.023 * pushAmt, 1.9);
+					if (health < 1.9) health = Math.min(health + pushStep, 1.9);
 				}
 				else if (health > 0.1)
-					health -= 0.023 * pushAmt;
+					health -= pushStep;
 			}
 		}
 		var oppLane:Int = Std.int(Math.abs(note.noteData)) % 4;
