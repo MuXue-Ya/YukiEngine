@@ -30,8 +30,10 @@ class KpsCounter extends FlxSpriteGroup
 	static inline var TRAIL_ALPHA:Float = 0.35;
 	static inline var TRAIL_GAP:Float = 2;
 	static inline var TRAIL_MIN_H:Float = 5;
-	static inline var TRAIL_MAX_STACK:Float = 180;
-	static inline var MAX_TRAILS:Int = 10;
+	static inline var TRAIL_MAX_HEIGHT:Float = 260;
+	static inline var TRAIL_LIFE:Float = 2.0;
+	static inline var TRAIL_FADE_TIME:Float = 0.6;
+	static inline var MAX_TRAILS:Int = 16;
 
 	static inline var CARD_FILL_ALPHA:Float = 0.88;
 	static inline var CARD_BORDER_ALPHA:Float = 0.9;
@@ -252,6 +254,8 @@ class KpsCounter extends FlxSpriteGroup
 		}
 		trail.height = TRAIL_MIN_H;
 		trail.renderedHeight = -1;
+		trail.bottom = y;
+		trail.life = TRAIL_LIFE;
 		trail.sprite.visible = true;
 		trail.sprite.alpha = TRAIL_ALPHA;
 		return trail;
@@ -265,7 +269,22 @@ class KpsCounter extends FlxSpriteGroup
 		trail.sprite.setPosition(x, y);
 		trail.height = 0;
 		trail.renderedHeight = -1;
+		trail.bottom = 0;
+		trail.life = 0;
 		trailPool.push(trail);
+	}
+
+	function separateTrails(arr:Array<KpsTrail>):Void
+	{
+		if (arr.length == 0) return;
+		var prevTop:Float = arr[0].bottom - arr[0].height;
+		for (i in 1...arr.length)
+		{
+			var t:KpsTrail = arr[i];
+			var maxBottom:Float = prevTop - TRAIL_GAP;
+			if (t.bottom > maxBottom) t.bottom = maxBottom;
+			prevTop = t.bottom - t.height;
+		}
 	}
 
 	function updateTrails(elapsed:Float):Void
@@ -281,23 +300,48 @@ class KpsCounter extends FlxSpriteGroup
 					active = acquireTrail();
 					arr.insert(0, active);
 					growing[lane] = active;
+					// 新一段出现时把旧历史顶开, 保证最小间隔
+					separateTrails(arr);
 				}
-				active.height = Math.min(TRAIL_MAX_STACK, active.height + elapsed * TRAIL_SPEED);
-				if (active.height < TRAIL_MIN_H) active.height = TRAIL_MIN_H;
+				active.height = Math.min(TRAIL_MAX_HEIGHT, active.height + elapsed * TRAIL_SPEED);
+				active.bottom = y;
+				active.life = TRAIL_LIFE;
 			}
 			else if (active != null)
 			{
 				growing[lane] = null;
+				active.bottom = y;
+				active.life = TRAIL_LIFE;
 			}
 
-			while (arr.length > MAX_TRAILS)
-				recycleTrail(arr.pop());
-
-			// 最新一段在最下方贴住面板顶部, 旧历史整体向上让位, 段间固定留缝避免重叠
-			var stack:Float = 0;
-			for (i in 0...arr.length)
+			// 新段贴着面板顶部, 松手后的旧段持续向上滚并淡出, 历史保留到升出/淡出
+			var prevTop:Float = y - (active != null ? active.height : 0);
+			var i:Int = 0;
+			while (i < arr.length)
 			{
 				var t:KpsTrail = arr[i];
+				if (t == active)
+				{
+					t.bottom = y;
+					t.life = TRAIL_LIFE;
+					t.sprite.alpha = TRAIL_ALPHA;
+				}
+				else
+				{
+					t.bottom -= elapsed * TRAIL_SPEED;
+					t.life -= elapsed;
+					if (t.life <= 0)
+					{
+						arr.splice(i, 1);
+						recycleTrail(t);
+						continue;
+					}
+					// 与上一段保持间隔, 不叠在一起
+					var maxBottom:Float = prevTop - TRAIL_GAP;
+					if (t.bottom > maxBottom) t.bottom = maxBottom;
+					t.sprite.alpha = TRAIL_ALPHA * Math.min(1, t.life / TRAIL_FADE_TIME);
+				}
+
 				if (t.height < TRAIL_MIN_H) t.height = TRAIL_MIN_H;
 				if (t.renderedHeight != t.height)
 				{
@@ -306,18 +350,13 @@ class KpsCounter extends FlxSpriteGroup
 					t.renderedHeight = t.height;
 				}
 				t.sprite.visible = true;
-				t.sprite.alpha = TRAIL_ALPHA;
-				t.sprite.setPosition(x + lane * (KEY_W + GAP) + (KEY_W - TRAIL_W) * 0.5, y - stack - t.height);
-				stack += t.height + TRAIL_GAP;
+				t.sprite.setPosition(x + lane * (KEY_W + GAP) + (KEY_W - TRAIL_W) * 0.5, t.bottom - t.height);
+				prevTop = t.bottom - t.height;
+				i++;
 			}
 
-			// 超出显示高度只回收最旧一段, 保留还能看到的历史
-			while (arr.length > 1 && stack > TRAIL_MAX_STACK + TRAIL_GAP)
-			{
-				var oldest:KpsTrail = arr.pop();
-				stack -= oldest.height + TRAIL_GAP;
-				recycleTrail(oldest);
-			}
+			while (arr.length > MAX_TRAILS)
+				recycleTrail(arr.pop());
 		}
 	}
 
@@ -403,6 +442,8 @@ private class KpsTrail
 	public var sprite:FlxSprite;
 	public var height:Float = 0;
 	public var renderedHeight:Float = -1;
+	public var bottom:Float = 0;
+	public var life:Float = 0;
 
 	public function new(sprite:FlxSprite)
 	{
