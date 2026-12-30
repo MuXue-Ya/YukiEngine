@@ -585,8 +585,35 @@ class Note extends FlxSprite
 				offsetX -= _lastNoteOffX;
 			}
 		} else {
-			frames = Paths.getSparrowAtlas(skin);
-			_animCacheKey = skin + '::t' + (isSustainNote ? '::s' : '::n');
+			var atlas = Paths.getSparrowAtlas(skin);
+			var targetKey:String = skin + '::t' + (isSustainNote ? '::s' : '::n');
+			_animCacheKey = targetKey;
+			if (frames == atlas && frames != null)
+			{
+				// 同一张图集、同一类型：复用已有动画，只补缺少的动画。
+				// 关键：必须比较 frames 与 atlas，换歌/换皮肤后旧池对象的图集对象可能已重建，
+				// 只比缓存 key 会继续用旧帧，继而画成黑块。
+				ensureNoteAnims();
+				animation.curAnim = null;
+				if (frames.numFrames > 0) frame = frames.frames[0];
+				resetSizeFromFrame();
+				centerOrigin();
+				animation.frameIndex = 0;
+				setGraphicSize(Std.int(frameWidth * 0.7));
+				updateHitbox();
+				if (!isSustainNote)
+				{
+					centerOffsets();
+					centerOrigin();
+				}
+				if (isSustainNote) scale.y = lastScaleY;
+				updateHitbox();
+				if (animName != null && animation.exists(animName))
+					animation.play(animName, true);
+				return;
+			}
+			// 完整重建路径：图集变化或首次使用
+			frames = atlas;
 			loadNoteAnims();
 			if(!isSustainNote)
 			{
@@ -601,6 +628,28 @@ class Note extends FlxSprite
 
 		if(animName != null)
 			animation.play(animName, true);
+	}
+
+	inline function ensureAnim(name:String, prefix:String, frameRate:Float, doLoop:Bool):Void
+	{
+		if (!animation.exists(name))
+			addCachedAnimByPrefix(name, prefix, frameRate, doLoop);
+	}
+
+	function ensureNoteAnims():Void
+	{
+		if (isSustainNote)
+		{
+			ensureAnim('purpleholdend', 'pruple end hold', 24, true);
+			if (noteData >= 0 && noteData < colArray.length)
+			{
+				var col:String = colArray[noteData];
+				ensureAnim(col + 'holdend', col + ' hold end', 24, true);
+				ensureAnim(col + 'hold', col + ' hold piece', 24, true);
+			}
+		}
+		else if (noteData >= 0 && noteData < colArray.length)
+			ensureAnim(colArray[noteData] + 'Scroll', colArray[noteData] + '0', 30, true);
 	}
 
 	public static function getNoteSkinPostfix()
