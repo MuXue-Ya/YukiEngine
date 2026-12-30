@@ -2,9 +2,13 @@ package backend;
 
 import flixel.FlxG;
 import flixel.FlxSprite;
+import flixel.graphics.FlxGraphic;
 import flixel.group.FlxSpriteGroup;
 import flixel.input.keyboard.FlxKey;
 import flixel.text.FlxText;
+import openfl.display.BitmapData;
+import openfl.display.Shape;
+import openfl.geom.Matrix;
 import ui.md3.MD3Rounded;
 import ui.md3.MD3Theme;
 
@@ -19,11 +23,15 @@ class KpsCounter extends FlxSpriteGroup
 	static inline var STATS_W:Int = KEY_W * 2 + GAP;
 	public static inline var WIDTH:Int = KEY_W * 4 + GAP * 3;
 	public static inline var HEIGHT:Int = KEY_H + GAP + STATS_H;
+
 	static inline var TRAIL_W:Int = 52;
+	static inline var TRAIL_H:Int = 8;
 	static inline var TRAIL_SPEED:Float = 120;
-	static inline var TRAIL_FADE:Float = 0.4;
 	static inline var TRAIL_ALPHA:Float = 0.35;
-	static inline var MAX_TRAILS:Int = 8;
+	static inline var TRAIL_GAP:Float = 2;
+	static inline var TRAIL_MIN_H:Float = 5;
+	static inline var TRAIL_MAX_STACK:Float = 180;
+	static inline var MAX_TRAILS:Int = 10;
 
 	static inline var CARD_FILL_ALPHA:Float = 0.88;
 	static inline var CARD_BORDER_ALPHA:Float = 0.9;
@@ -32,20 +40,27 @@ class KpsCounter extends FlxSpriteGroup
 	static var LANE_BINDS:Array<String> = ['note_left', 'note_down', 'note_up', 'note_right'];
 
 	var labels:Array<String> = [];
-	var keyFills:Array<FlxSprite> = [];
-	var keyLits:Array<FlxSprite> = [];
-	var keyLetters:Array<FlxText> = [];
-	var keyCounts:Array<FlxText> = [];
+	var keyLitBDs:Array<BitmapData> = [];
 	var keyHighlighted:Array<Bool> = [false, false, false, false];
+	var overlayBD:BitmapData;
+	var overlaySprite:FlxSprite;
+	var overlayRect:openfl.geom.Rectangle;
+	var countRaster:Array<FlxText> = [];
+	var kpsRaster:FlxText;
+	var totalRaster:FlxText;
+	var countRasterDirty:Array<Bool> = [true, true, true, true];
+	var kpsRasterDirty:Bool = true;
+	var totalRasterDirty:Bool = true;
+	var overlayDirty:Bool = false;
 	var trailLayer:FlxSpriteGroup;
+	var trailGraphic:FlxGraphic;
+	var trailPool:Array<KpsTrail> = [];
+	var laneTrails:Array<Array<KpsTrail>> = [[], [], [], []];
+	var growing:Array<KpsTrail> = [null, null, null, null];
 	var counts:Array<Int> = [0, 0, 0, 0];
 	var heldNow:Array<Bool> = [false, false, false, false];
 	var laneFlash:Array<Float> = [0, 0, 0, 0];
-	var trails:Array<Array<FlxSprite>> = [[], [], [], []];
-	var growing:Array<FlxSprite> = [null, null, null, null];
-	var fadeRemaining:Map<FlxSprite, Float> = new Map();
-	var kpsText:FlxText;
-	var totalText:FlxText;
+	var valuesDirty:Bool = false;
 	var total:Int = 0;
 	var recent:Array<Int> = [];
 	var lastUpdateMs:Int = 0;
@@ -66,6 +81,25 @@ class KpsCounter extends FlxSpriteGroup
 			}
 		}
 		return FALLBACK_LABELS[lane];
+	}
+
+	static function bakeRound(bd:BitmapData, x:Float, y:Float, w:Float, h:Float, radius:Float, color:FlxColor, alpha:Float):Void
+	{
+		var shape:Shape = new Shape();
+		shape.graphics.beginFill(color, alpha);
+		shape.graphics.drawRoundRect(x, y, w, h, radius * 2, radius * 2);
+		shape.graphics.endFill();
+		bd.draw(shape, null, null, null, null, true);
+	}
+
+	static function bakeText(bd:BitmapData, text:String, x:Float, y:Float, width:Float, size:Int, color:FlxColor):Void
+	{
+		var tf:FlxText = new FlxText(0, 0, width, text, size);
+		tf.setFormat(Paths.font('zhongwen.ttf'), size, color, CENTER);
+		tf.drawFrame(true);
+		if (tf.graphic != null && tf.graphic.bitmap != null)
+			bd.draw(tf.graphic.bitmap, new Matrix(1, 0, 0, 1, x, y), null, null, null, true);
+		tf.destroy();
 	}
 
 	public function new(preview:Bool = false)
@@ -91,102 +125,92 @@ class KpsCounter extends FlxSpriteGroup
 
 		trailLayer = new FlxSpriteGroup();
 		add(trailLayer);
+		trailGraphic = FlxG.bitmap.add(MD3Rounded.createBitmap(TRAIL_W, TRAIL_H, 4), false, 'kps_trail_shared');
 
+		for (lane in 0...4)
+			labels.push(resolveLabel(lane));
+
+		// 静态卡片/字母/标题合批成一张贴图, 避免几十个 HUD 绘制调用拖慢手机帧率
+		var panelBD:BitmapData = new BitmapData(WIDTH, HEIGHT, true, 0);
 		for (lane in 0...4)
 		{
 			var left:Float = lane * (KEY_W + GAP);
-			labels.push(resolveLabel(lane));
-
-			var border:FlxSprite = new FlxSprite(left, 0);
-			border.pixels = MD3Rounded.createBitmap(KEY_W, KEY_H, 10);
-			border.color = MD3Theme.outline;
-			border.alpha = CARD_BORDER_ALPHA;
-			add(border);
-
-			var fill:FlxSprite = new FlxSprite(left + 1, 1);
-			fill.pixels = MD3Rounded.createBitmap(KEY_W - 2, KEY_H - 2, 9);
-			fill.color = MD3Theme.surfaceBright;
-			fill.alpha = CARD_FILL_ALPHA;
-			add(fill);
-			keyFills.push(fill);
-
-			var lit:FlxSprite = new FlxSprite(left + 1, 1);
-			lit.pixels = MD3Rounded.createBitmap(KEY_W - 2, KEY_H - 2, 9);
-			lit.color = MD3Theme.primary;
-			lit.alpha = CARD_LIT_ALPHA;
-			lit.visible = false;
-			add(lit);
-			keyLits.push(lit);
-
+			bakeRound(panelBD, left, 0, KEY_W, KEY_H, 10, MD3Theme.outline, CARD_BORDER_ALPHA);
+			bakeRound(panelBD, left + 1, 1, KEY_W - 2, KEY_H - 2, 9, MD3Theme.surfaceBright, CARD_FILL_ALPHA);
 			var letterSize:Int = labels[lane].length <= 2 ? 20 : (labels[lane].length <= 4 ? 14 : 11);
-			var letter:FlxText = new FlxText(left, 6, KEY_W, labels[lane], letterSize);
-			letter.setFormat(Paths.font('zhongwen.ttf'), letterSize, MD3Theme.onSurface, CENTER);
-			letter.scrollFactor.set();
-			add(letter);
-			keyLetters.push(letter);
-
-			var count:FlxText = new FlxText(left, 32, KEY_W, Std.string(counts[lane]), 10);
-			count.setFormat(Paths.font('zhongwen.ttf'), 10, MD3Theme.onSurfaceVariant, CENTER);
-			count.scrollFactor.set();
-			add(count);
-			keyCounts.push(count);
+			bakeText(panelBD, labels[lane], left, 6, KEY_W, letterSize, MD3Theme.onSurface);
 		}
 
-		var kpsBorder:FlxSprite = new FlxSprite(0, STATS_TOP);
-		kpsBorder.pixels = MD3Rounded.createBitmap(STATS_W, STATS_H, 10);
-		kpsBorder.color = MD3Theme.outline;
-		kpsBorder.alpha = CARD_BORDER_ALPHA;
-		add(kpsBorder);
-
-		var kpsFill:FlxSprite = new FlxSprite(1, STATS_TOP + 1);
-		kpsFill.pixels = MD3Rounded.createBitmap(STATS_W - 2, STATS_H - 2, 9);
-		kpsFill.color = MD3Theme.surfaceBright;
-		kpsFill.alpha = CARD_FILL_ALPHA;
-		add(kpsFill);
-
-		var kpsLabel:FlxText = new FlxText(0, STATS_TOP + 5, STATS_W, 'KPS', 11);
-		kpsLabel.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant, CENTER);
-		kpsLabel.scrollFactor.set();
-		add(kpsLabel);
-
-		kpsText = new FlxText(0, STATS_TOP + 19, STATS_W, '0', 18);
-		kpsText.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurface, CENTER);
-		kpsText.scrollFactor.set();
-		add(kpsText);
+		bakeRound(panelBD, 0, STATS_TOP, STATS_W, STATS_H, 10, MD3Theme.outline, CARD_BORDER_ALPHA);
+		bakeRound(panelBD, 1, STATS_TOP + 1, STATS_W - 2, STATS_H - 2, 9, MD3Theme.surfaceBright, CARD_FILL_ALPHA);
+		bakeText(panelBD, 'KPS', 0, STATS_TOP + 5, STATS_W, 11, MD3Theme.onSurfaceVariant);
 
 		var totalX:Float = STATS_W + GAP;
-		var totalBorder:FlxSprite = new FlxSprite(totalX, STATS_TOP);
-		totalBorder.pixels = MD3Rounded.createBitmap(STATS_W, STATS_H, 10);
-		totalBorder.color = MD3Theme.outline;
-		totalBorder.alpha = CARD_BORDER_ALPHA;
-		add(totalBorder);
+		bakeRound(panelBD, totalX, STATS_TOP, STATS_W, STATS_H, 10, MD3Theme.outline, CARD_BORDER_ALPHA);
+		bakeRound(panelBD, totalX + 1, STATS_TOP + 1, STATS_W - 2, STATS_H - 2, 9, MD3Theme.surfaceBright, CARD_FILL_ALPHA);
+		bakeText(panelBD, 'TOTAL', totalX, STATS_TOP + 5, STATS_W, 11, MD3Theme.onSurfaceVariant);
 
-		var totalFill:FlxSprite = new FlxSprite(totalX + 1, STATS_TOP + 1);
-		totalFill.pixels = MD3Rounded.createBitmap(STATS_W - 2, STATS_H - 2, 9);
-		totalFill.color = MD3Theme.surfaceBright;
-		totalFill.alpha = CARD_FILL_ALPHA;
-		add(totalFill);
+		var panel:FlxSprite = new FlxSprite(0, 0);
+		panel.pixels = panelBD;
+		add(panel);
 
-		var totalLabel:FlxText = new FlxText(totalX, STATS_TOP + 5, STATS_W, 'TOTAL', 11);
-		totalLabel.setFormat(Paths.font('zhongwen.ttf'), 11, MD3Theme.onSurfaceVariant, CENTER);
-		totalLabel.scrollFactor.set();
-		add(totalLabel);
+		for (lane in 0...4)
+		{
+			var letterSize:Int = labels[lane].length <= 2 ? 20 : (labels[lane].length <= 4 ? 14 : 11);
+			var litBD:BitmapData = new BitmapData(KEY_W, KEY_H, true, 0);
+			bakeRound(litBD, 0, 0, KEY_W, KEY_H, 10, MD3Theme.primary, CARD_LIT_ALPHA);
+			bakeText(litBD, labels[lane], 0, 6, KEY_W, letterSize, MD3Theme.onPrimary);
+			keyLitBDs.push(litBD);
 
-		totalText = new FlxText(totalX, STATS_TOP + 19, STATS_W, Std.string(total), 18);
-		totalText.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurface, CENTER);
-		totalText.scrollFactor.set();
-		add(totalText);
+			var countRasterText:FlxText = new FlxText(0, 0, KEY_W, Std.string(counts[lane]), 10);
+			countRasterText.setFormat(Paths.font('zhongwen.ttf'), 10, MD3Theme.onSurfaceVariant, CENTER);
+			countRaster.push(countRasterText);
+		}
 
-		for (lane in 0...4) refreshKey(lane);
+		kpsRaster = new FlxText(0, 0, STATS_W, '0', 18);
+		kpsRaster.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurface, CENTER);
+		totalRaster = new FlxText(0, 0, STATS_W, Std.string(total), 18);
+		totalRaster.setFormat(Paths.font('zhongwen.ttf'), 18, MD3Theme.onSurface, CENTER);
+
+		// 高亮、按键次数、KPS/TOTAL 数值合成到一张动态贴图, 整个面板静止时只有 2 次绘制
+		overlayBD = new BitmapData(WIDTH, HEIGHT, true, 0);
+		overlayRect = new openfl.geom.Rectangle(0, 0, WIDTH, HEIGHT);
+		overlaySprite = new FlxSprite(0, 0);
+		overlaySprite.pixels = overlayBD;
+		add(overlaySprite);
+		redrawOverlay();
 	}
 
-	function refreshKey(lane:Int):Void
+	function redrawOverlay():Void
 	{
-		var lit:Bool = keyHighlighted[lane];
-		keyFills[lane].visible = !lit;
-		keyLits[lane].visible = lit;
-		keyLetters[lane].color = lit ? MD3Theme.onPrimary : MD3Theme.onSurface;
-		keyCounts[lane].color = lit ? MD3Theme.onPrimary : MD3Theme.onSurfaceVariant;
+		if (overlayBD == null) return;
+		overlayBD.fillRect(overlayRect, 0x00000000);
+		for (lane in 0...4)
+		{
+			var left:Float = lane * (KEY_W + GAP);
+			if (keyHighlighted[lane])
+				overlayBD.draw(keyLitBDs[lane], new Matrix(1, 0, 0, 1, left, 0), null, null, null, true);
+			if (countRasterDirty[lane])
+			{
+				countRaster[lane].drawFrame(true);
+				countRasterDirty[lane] = false;
+			}
+			overlayBD.draw(countRaster[lane].graphic.bitmap, new Matrix(1, 0, 0, 1, left, 32), null, null, null, true);
+		}
+		if (kpsRasterDirty)
+		{
+			kpsRaster.drawFrame(true);
+			kpsRasterDirty = false;
+		}
+		if (totalRasterDirty)
+		{
+			totalRaster.drawFrame(true);
+			totalRasterDirty = false;
+		}
+		overlayBD.draw(kpsRaster.graphic.bitmap, new Matrix(1, 0, 0, 1, 0, STATS_TOP + 19), null, null, null, true);
+		overlayBD.draw(totalRaster.graphic.bitmap, new Matrix(1, 0, 0, 1, STATS_W, STATS_TOP + 19), null, null, null, true);
+		overlaySprite.resetFrame();
+		overlaySprite.dirty = true;
 	}
 
 	public function setHeld(lane:Int, held:Bool):Void
@@ -201,8 +225,7 @@ class KpsCounter extends FlxSpriteGroup
 		total++;
 		recent.push(FlxG.game.ticks);
 		laneFlash[lane] = 0.18;
-		keyCounts[lane].text = Std.string(counts[lane]);
-		totalText.text = Std.string(total);
+		valuesDirty = true;
 		ClientPrefs.data.kpsCounts = [counts[0], counts[1], counts[2], counts[3]];
 	}
 
@@ -215,36 +238,87 @@ class KpsCounter extends FlxSpriteGroup
 		FlxG.save.flush();
 	}
 
-	function spawnTrail(lane:Int):FlxSprite
+	function acquireTrail():KpsTrail
 	{
-		var laneTrails = trails[lane];
-		while (laneTrails.length >= MAX_TRAILS) removeTrail(lane, laneTrails[0]);
-		var trail:FlxSprite = new FlxSprite(lane * (KEY_W + GAP) + (KEY_W - TRAIL_W) * 0.5, KEY_H);
-		trail.pixels = MD3Rounded.createBitmap(TRAIL_W, 8, TRAIL_W * 0.5);
-		trail.color = MD3Theme.primary;
-		trail.alpha = TRAIL_ALPHA;
-		trailLayer.add(trail);
-		laneTrails.push(trail);
+		var trail:KpsTrail = null;
+		if (trailPool.length > 0)
+			trail = trailPool.pop();
+		else
+		{
+			var sprite:FlxSprite = new FlxSprite(0, 0, trailGraphic);
+			sprite.visible = false;
+			trailLayer.add(sprite);
+			trail = new KpsTrail(sprite);
+		}
+		trail.height = TRAIL_MIN_H;
+		trail.renderedHeight = -1;
+		trail.sprite.visible = true;
+		trail.sprite.alpha = TRAIL_ALPHA;
 		return trail;
 	}
 
-	function clearDetachedTrails(lane:Int):Void
+	function recycleTrail(trail:KpsTrail):Void
 	{
-		var laneTrails:Array<FlxSprite> = trails[lane];
-		var index:Int = laneTrails.length;
-		while (index > 0)
-		{
-			var trail:FlxSprite = laneTrails[--index];
-			if (trail != growing[lane]) removeTrail(lane, trail);
-		}
+		trail.sprite.visible = false;
+		trail.sprite.scale.set(1, 1);
+		trail.sprite.updateHitbox();
+		trail.sprite.setPosition(x, y);
+		trail.height = 0;
+		trail.renderedHeight = -1;
+		trailPool.push(trail);
 	}
 
-	function removeTrail(lane:Int, trail:FlxSprite):Void
+	function updateTrails(elapsed:Float):Void
 	{
-		trails[lane].remove(trail);
-		fadeRemaining.remove(trail);
-		trailLayer.remove(trail, true);
-		trail.destroy();
+		for (lane in 0...4)
+		{
+			var arr:Array<KpsTrail> = laneTrails[lane];
+			var active:KpsTrail = growing[lane];
+			if (heldNow[lane])
+			{
+				if (active == null)
+				{
+					active = acquireTrail();
+					arr.insert(0, active);
+					growing[lane] = active;
+				}
+				active.height = Math.min(TRAIL_MAX_STACK, active.height + elapsed * TRAIL_SPEED);
+				if (active.height < TRAIL_MIN_H) active.height = TRAIL_MIN_H;
+			}
+			else if (active != null)
+			{
+				growing[lane] = null;
+			}
+
+			while (arr.length > MAX_TRAILS)
+				recycleTrail(arr.pop());
+
+			// 最新一段在最下方贴住面板顶部, 旧历史整体向上让位, 段间固定留缝避免重叠
+			var stack:Float = 0;
+			for (i in 0...arr.length)
+			{
+				var t:KpsTrail = arr[i];
+				if (t.height < TRAIL_MIN_H) t.height = TRAIL_MIN_H;
+				if (t.renderedHeight != t.height)
+				{
+					t.sprite.scale.set(1, t.height / TRAIL_H);
+					t.sprite.updateHitbox();
+					t.renderedHeight = t.height;
+				}
+				t.sprite.visible = true;
+				t.sprite.alpha = TRAIL_ALPHA;
+				t.sprite.setPosition(x + lane * (KEY_W + GAP) + (KEY_W - TRAIL_W) * 0.5, y - stack - t.height);
+				stack += t.height + TRAIL_GAP;
+			}
+
+			// 超出显示高度只回收最旧一段, 保留还能看到的历史
+			while (arr.length > 1 && stack > TRAIL_MAX_STACK + TRAIL_GAP)
+			{
+				var oldest:KpsTrail = arr.pop();
+				stack -= oldest.height + TRAIL_GAP;
+				recycleTrail(oldest);
+			}
+		}
 	}
 
 	override function update(elapsed:Float):Void
@@ -253,63 +327,85 @@ class KpsCounter extends FlxSpriteGroup
 		var desiredAlpha:Float = Math.max(0.25, Math.min(1.0, ClientPrefs.data.scriptFeaturesKpsOpacity));
 		if (alpha != desiredAlpha) alpha = desiredAlpha;
 		if (previewOnly) return;
+
 		var now:Int = FlxG.game.ticks;
 		while (recent.length > 0 && now - recent[0] > 1000) recent.shift();
 		if (now - lastUpdateMs >= 250)
 		{
 			lastUpdateMs = now;
-			kpsText.text = Std.string(recent.length);
+			var kpsStr:String = Std.string(recent.length);
+			if (kpsRaster.text != kpsStr)
+			{
+				kpsRaster.text = kpsStr;
+				kpsRasterDirty = true;
+				overlayDirty = true;
+			}
 		}
+		// 同帧多次按键合并成每帧最多一次文本/贴图重绘
+		if (valuesDirty)
+		{
+			valuesDirty = false;
+			for (lane in 0...4)
+			{
+				var s:String = Std.string(counts[lane]);
+				if (countRaster[lane].text != s)
+				{
+					countRaster[lane].text = s;
+					countRasterDirty[lane] = true;
+					overlayDirty = true;
+				}
+			}
+			var ts:String = Std.string(total);
+			if (totalRaster.text != ts)
+			{
+				totalRaster.text = ts;
+				totalRasterDirty = true;
+				overlayDirty = true;
+			}
+		}
+
+		updateTrails(elapsed);
 
 		for (lane in 0...4)
 		{
-			if (heldNow[lane] && growing[lane] == null)
-			{
-				clearDetachedTrails(lane);
-				growing[lane] = spawnTrail(lane);
-			}
-			if (!heldNow[lane] && growing[lane] != null)
-			{
-				fadeRemaining.set(growing[lane], TRAIL_FADE);
-				growing[lane] = null;
-			}
-			var active:FlxSprite = growing[lane];
-			if (active != null)
-			{
-				active.scale.y = Math.min(FlxG.height / 8, active.scale.y + elapsed * TRAIL_SPEED / 8);
-				active.updateHitbox();
-				active.setPosition(x + lane * (KEY_W + GAP) + (KEY_W - TRAIL_W) * 0.5, y - active.height);
-			}
-
-			var index:Int = trails[lane].length;
-			while (index > 0)
-			{
-				var trail:FlxSprite = trails[lane][--index];
-				if (trail == active) continue;
-				var remaining:Float = fadeRemaining.exists(trail) ? fadeRemaining.get(trail) - elapsed : 0;
-				if (remaining <= 0) removeTrail(lane, trail);
-				else
-				{
-					fadeRemaining.set(trail, remaining);
-					if (trail != active) trail.y -= elapsed * TRAIL_SPEED;
-					trail.alpha = TRAIL_ALPHA * remaining / TRAIL_FADE;
-				}
-			}
-
 			laneFlash[lane] = Math.max(0, laneFlash[lane] - elapsed);
 			var highlighted:Bool = heldNow[lane] || laneFlash[lane] > 0;
 			if (highlighted != keyHighlighted[lane])
 			{
 				keyHighlighted[lane] = highlighted;
-				refreshKey(lane);
+				countRaster[lane].color = highlighted ? MD3Theme.onPrimary : MD3Theme.onSurfaceVariant;
+				countRasterDirty[lane] = true;
+				overlayDirty = true;
 			}
+		}
+
+		if (overlayDirty)
+		{
+			overlayDirty = false;
+			redrawOverlay();
 		}
 	}
 
 	override function destroy():Void
 	{
 		flushCounts();
-		fadeRemaining.clear();
+		trailPool.resize(0);
+		for (raster in countRaster) raster.destroy();
+		if (kpsRaster != null) kpsRaster.destroy();
+		if (totalRaster != null) totalRaster.destroy();
+		countRaster.resize(0);
 		super.destroy();
+	}
+}
+
+private class KpsTrail
+{
+	public var sprite:FlxSprite;
+	public var height:Float = 0;
+	public var renderedHeight:Float = -1;
+
+	public function new(sprite:FlxSprite)
+	{
+		this.sprite = sprite;
 	}
 }
