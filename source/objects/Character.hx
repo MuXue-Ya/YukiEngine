@@ -289,7 +289,12 @@ class Character extends FlxSprite
 		if (getAnimationName().startsWith('sing')) holdTimer += elapsed;
 		else if(isPlayer) holdTimer = 0;
 
-		if (!isPlayer && holdTimer >= Conductor.stepCrochet * (0.0011 #if FLX_PITCH / (FlxG.sound.music != null ? FlxG.sound.music.pitch : 1) #end) * singDuration)
+		// 对手模式下自动侧是 BF(isPlayer=true)，不能只靠 !isPlayer 判断是否自动回待机
+		var autoIdle:Bool = !isPlayer;
+		if (!autoIdle && PlayState.instance != null && ClientPrefs.data.scriptFeaturesOpponentMode && this == PlayState.instance.boyfriend)
+			autoIdle = true;
+
+		if (autoIdle && holdTimer >= Conductor.stepCrochet * (0.0011 #if FLX_PITCH / (FlxG.sound.music != null ? FlxG.sound.music.pitch : 1) #end) * singDuration)
 		{
 			dance();
 			holdTimer = 0;
