@@ -196,6 +196,8 @@ class PlayState extends MusicBeatState
 	// ===== Seiun 式箭头运行期优化 =====
 	var _frameBotHits:Int = 0;
 	var _frameOppHits:Int = 0;
+	// Botplay 长按保持: 当前长按链尾段结束的歌曲时间(ms), 期间不因 sing 动画播完而回待机
+	var _botHoldEnd:Float = 0;
 	var _playerLaneCos:Array<Float> = [];
 	var _playerLaneSin:Array<Float> = [];
 	var _oppLaneCos:Array<Float> = [];
@@ -419,6 +421,7 @@ class PlayState extends MusicBeatState
 		instakillOnMiss = ClientPrefs.getGameplaySetting('instakill');
 		practiceMode = ClientPrefs.getGameplaySetting('practice');
 		cpuControlled = ClientPrefs.getGameplaySetting('botplay');
+		_botHoldEnd = 0;
 		turboModeActive = ClientPrefs.data.turboMode;
 		if (turboModeActive) cpuControlled = true;
 		guitarHeroSustains = ClientPrefs.data.guitarHeroSustains;
@@ -4632,6 +4635,21 @@ class PlayState extends MusicBeatState
 
 		note.wasGoodHit = true;
 
+		// Botplay 长按保持: 记录长按链结束时间, playerDance 在期间不把角色打回待机
+		if (cpuControlled && !note.gfNote)
+		{
+			var holdEnd:Float = note.strumTime;
+			if (note.isSustainNote && note.parent != null)
+			{
+				holdEnd = Math.max(holdEnd, note.parent.strumTime + note.parent.sustainLength);
+				if (note.parent.tail.length > 0)
+					holdEnd = Math.max(holdEnd, note.parent.tail[note.parent.tail.length - 1].strumTime);
+			}
+			else if (!note.isSustainNote && note.sustainLength > 0)
+				holdEnd = note.strumTime + note.sustainLength;
+			if (holdEnd > _botHoldEnd) _botHoldEnd = holdEnd;
+		}
+
 		// Botplay 大谱面时不逐个播放 hitsound(与原版限制一致), 否则一帧几十上百次 FlxG.sound.play 直接卡
 		if (!cpuControlled && ClientPrefs.data.hitsoundVolume > 0 && !note.hitsoundDisabled)
 			FlxG.sound.play(Paths.sound(note.hitsound), ClientPrefs.data.hitsoundVolume);
@@ -5420,6 +5438,8 @@ class PlayState extends MusicBeatState
 	{
 		var char:Character = controlledCharacter();
 		if (char == null || char.isAnimationNull()) return;
+		// Botplay 长按期间保持唱歌姿势(与手动按住一致): sing 动画播完或超过 holdTimer 也不回待机
+		if (cpuControlled && Conductor.songPosition <= _botHoldEnd) return;
 		var anim:String = char.getAnimationName();
 		if (!anim.startsWith('sing') || anim.endsWith('miss')) return;
 		var holdThreshold:Float = Conductor.stepCrochet * (0.0011 #if FLX_PITCH / FlxG.sound.music.pitch #end) * char.singDuration;
