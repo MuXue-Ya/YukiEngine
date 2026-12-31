@@ -26,7 +26,6 @@ typedef VirtualPadButtonData = {
 	var name:String;
 	var x:Float;
 	var y:Float;
-	@:optional var scale:Null<Float>;
 	var anchorX:String;
 	var anchorY:String;
 	var graphic:String;
@@ -130,14 +129,7 @@ class MobileVirtualPad extends TouchInputManager
 						}
 
 						var newButton = add(createButton(actualX, actualY, btnData.graphic, colorInt, touchIDs));
-
-						// JSON 可选 scale: 布局空间不够时缩小按钮(以左上角为锚缩放)
-						if (btnData.scale != null && btnData.scale > 0 && btnData.scale != 1)
-						{
-							newButton.scale.set(btnData.scale, btnData.scale);
-							newButton.updateHitbox();
-						}
-
+						
 						buttonMap.set(btnData.name, newButton);
 					}
 				}
