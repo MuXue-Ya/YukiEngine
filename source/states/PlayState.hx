@@ -1946,7 +1946,8 @@ class PlayState extends MusicBeatState
 				if (songNotes[1] > 3) gottaHitNote = !section.mustHitSection;
 
 				// 脚本功能: 游玩对手谱面 —— 互换谱面归属, 保留原方向/原位置, 让玩家直接操控左侧对手轨道
-				gottaHitNote = backend.OpponentModeLogic.mapMustPress(gottaHitNote,
+				var originalPlayerSide:Bool = gottaHitNote;
+				gottaHitNote = backend.OpponentModeLogic.mapMustPress(originalPlayerSide,
 					ClientPrefs.data.scriptFeaturesOpponentMode, opponentModeHasOpponentNotes);
 
 				chartTimes.push(daStrumTime);
