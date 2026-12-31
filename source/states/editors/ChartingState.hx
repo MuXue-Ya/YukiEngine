@@ -261,8 +261,10 @@ class ChartingState extends MusicBeatState
 		add(leftIcon);
 		add(rightIcon);
 
-		leftIcon.setPosition(GRID_SIZE + 10, -100);
-		rightIcon.setPosition(GRID_SIZE * 5.2, -100);
+		// Seiun 公式: 左头像在第 lanes/2 格, 右头像在 lanes+lanes/2 格(玩家-对手分隔线两侧);
+		// 4K 时 left=2格(80), right=6格(240)。旧值 50/208 不对齐列, 右头像还压在分隔线上。
+		leftIcon.setPosition(GRID_SIZE * (4 / 2), -100);
+		rightIcon.setPosition(GRID_SIZE * (4 + 4 / 2), -100);
 
 		curRenderedSustains = new FlxTypedGroup<FlxSprite>();
 		curRenderedNotes = new FlxTypedGroup<Note>();
