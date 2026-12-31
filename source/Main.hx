@@ -570,28 +570,41 @@ class Main extends Sprite
 #if mobile
 private class MobileFrameLimiter extends openfl.display.Sprite
 {
-	var lastFrame:Float = 0;
+	// 稳帧限帧器: 锚定网格式 —— 下一帧的截止时间按"上一帧截止 + 帧间隔"推进, 只补
+	// 慢帧欠下的债, 不重置基准。旧实现每帧拿"上一帧实际时刻"当基准, 一旦某帧略慢,
+	// 后续所有帧都跟着偏移, 表现为 fps 在 217~241 之间持续漂移。
+	var nextDeadline:Float = 0;
+	static inline var MAX_CATCHUP:Float = 0.050;	// 欠账最多补 50ms, 长卡顿后直接回正不连发快帧
 
 	private override function __enterFrame(deltaTime:Float):Void
 	{
 		var target:Int = ClientPrefs.data != null ? ClientPrefs.data.framerate : 0;
 		if (target <= 0)
 		{
-			lastFrame = 0;
+			nextDeadline = 0;
 			return;
 		}
 
 		var now:Float = haxe.Timer.stamp();
-		if (lastFrame > 0 && now - lastFrame < 1.0)
+		var interval:Float = 1.0 / target;
+		if (nextDeadline <= 0 || now - nextDeadline > 1.0)
 		{
-			var wait:Float = 1.0 / target - (now - lastFrame);
+			// 首帧/长时间暂停: 重建基准
+			nextDeadline = now + interval;
+			return;
+		}
+		if (now < nextDeadline)
+		{
+			var wait:Float = nextDeadline - now;
 			if (wait > 0.0002)
 			{
 				Sys.sleep(wait);
 				now = haxe.Timer.stamp();
 			}
+			// 睡过头了也把 deadline 推进一格, 不重置
 		}
-		lastFrame = now;
+		nextDeadline += interval;
+		if (now - nextDeadline > MAX_CATCHUP) nextDeadline = now + interval;
 	}
 }
 #end

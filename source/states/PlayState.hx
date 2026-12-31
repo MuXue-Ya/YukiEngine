@@ -198,6 +198,13 @@ class PlayState extends MusicBeatState
 	var _frameOppHits:Int = 0;
 	// Botplay 长按保持: 当前长按链尾段结束的歌曲时间(ms), 期间不因 sing 动画播完而回待机
 	var _botHoldEnd:Float = 0;
+	// 稳帧: 谱面物化/音符搬运的帧时间预算(超预算立即让出, 下一帧继续), 避免密集谱面每帧长时间卡住
+	static inline var CHART_PHASE_BUDGET_MS:Float = 4.0;
+	var _chartBudgetFrameMs:Float = 0;
+	var _botBatchBudgetMs:Float = 0;
+	// 脚本是否在监听 onSpawnNote(有监听才逐音符派发; 批量物化时避免每行都进 Lua/HScript 查表)
+	var _spawnNoteHasLua:Bool = true;
+	var _spawnNoteHasHScript:Bool = true;
 	var _playerLaneCos:Array<Float> = [];
 	var _playerLaneSin:Array<Float> = [];
 	var _oppLaneCos:Array<Float> = [];
@@ -422,6 +429,8 @@ class PlayState extends MusicBeatState
 		practiceMode = ClientPrefs.getGameplaySetting('practice');
 		cpuControlled = ClientPrefs.getGameplaySetting('botplay');
 		_botHoldEnd = 0;
+		_spawnNoteHasLua = true;
+		_spawnNoteHasHScript = true;
 		turboModeActive = ClientPrefs.data.turboMode;
 		if (turboModeActive) cpuControlled = true;
 		guitarHeroSustains = ClientPrefs.data.guitarHeroSustains;
@@ -2549,6 +2558,9 @@ class PlayState extends MusicBeatState
 			var __needsSort:Bool = false;
 			// 不走“卡了反而多补”的正反馈：预算不随 elapsed 超上限放大
 			var __refillBudget:Int = Std.int(Math.min(CHART_REFILL_CAP, Math.max(8, CHART_REFILL_CAP * __fpsScale)));
+			// 稳帧: 本帧谱面物化只允许吃 CHART_PHASE_BUDGET_MS, 到点立即停手(下一帧继续补), 不再出现几十 ms 的长帧
+			var __chartDeadline:Float = haxe.Timer.stamp() * 1000 + CHART_PHASE_BUDGET_MS;
+			var __chartStopped:Bool = false;
 
 			// 先续建上一行未完成的长按 sustain 链(每帧最多 __refillBudget 段)
 			if (pendingHoldNote != null)
@@ -2559,13 +2571,18 @@ class PlayState extends MusicBeatState
 					makeChartSustain(pendingHoldNext);
 					pendingHoldNext++;
 					__filled++;
+					if ((__filled & 7) == 0 && haxe.Timer.stamp() * 1000 >= __chartDeadline)
+					{
+						__chartStopped = true;
+						break;
+					}
 				}
 				if (pendingHoldNext > pendingHoldTotal)
 					pendingHoldNote = null;
 			}
 
 			// 长按链没建完时先不生成后续谱面行, 保持 prevNote/tail 链顺序, 也避免超大 hold 把队列撑爆
-			if (pendingHoldNote == null)
+			if (pendingHoldNote == null && !__chartStopped)
 			{
 				while (chartIdx < chartTimes.length)
 				{
@@ -2586,6 +2603,7 @@ class PlayState extends MusicBeatState
 						// 生成器落后/极端谱面: 这行已经不可能正常打, 数据层直接跳过(不 new Note, 不排序, 不入组)
 						chartIdx++;
 						__skipped++;
+						if ((__skipped & 63) == 0 && haxe.Timer.stamp() * 1000 >= __chartDeadline) break;
 						if (__skipped >= 4096) break;	// 每帧跳过上限, 防一次性扫 40 万行
 						continue;
 					}
@@ -2595,6 +2613,8 @@ class PlayState extends MusicBeatState
 					__filled++;
 					if (pendingHoldNote != null) __needsSort = true;
 					if (pendingHoldNote != null || __filled >= __refillBudget) break;
+					// 预算保底: 800ms 内的行必须物化(否则会饿死可打音符); 更远的行超预算就停手
+					if (__t - Conductor.songPosition > 800 && (__filled & 7) == 0 && haxe.Timer.stamp() * 1000 >= __chartDeadline) break;
 				}
 			}
 			// 只有生成过长按链/发生乱序时才需要排序；普通按时间推进的谱面行本来就是有序的
@@ -2647,11 +2667,16 @@ class PlayState extends MusicBeatState
 				dunceNote.spawned = true;
 				var __noteIdx:Int = noteIndexFast(dunceNote);
 
-				#if LUA_ALLOWED
-				if (luaArray.length > 0)
-				#end
-				callOnLuas('onSpawnNote', [__noteIdx, dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
-				callOnHScript('onSpawnNote', [dunceNote]);
+				// 稳帧: 没有脚本监听 onSpawnNote 时不再逐音符派发(密集段每帧几百上千行, 每次 Lua/HScript 查表都很贵)
+				if (_spawnNoteHasLua || _spawnNoteHasHScript)
+				{
+					#if LUA_ALLOWED
+					if (_spawnNoteHasLua && luaArray.length > 0)
+					#end
+					callOnLuas('onSpawnNote', [__noteIdx, dunceNote.noteData, dunceNote.noteType, dunceNote.isSustainNote, dunceNote.strumTime]);
+					if (_spawnNoteHasHScript)
+						callOnHScript('onSpawnNote', [dunceNote]);
+				}
 				__spawned++;
 			}
 			// 一次移除本帧生成的前缀，避免每生成一个音符都 splice 一次 O(n) 搬移
@@ -2777,6 +2802,8 @@ class PlayState extends MusicBeatState
 			syncedBotPlay = cpuControlled;
 			setOnScripts('botPlay', cpuControlled);
 		}
+		// 刷新 onSpawnNote 监听状态(脚本可能运行中注册/移除); 无监听时物化循环可整段跳过脚本派发
+		refreshSpawnNoteListeners();
 		scriptArgs[0] = elapsed;
 		#if mobile
 		var __postScr0:Float = backend.PerfProbe.enabled ? haxe.Timer.stamp() * 1000 : 0;
@@ -3658,7 +3685,7 @@ class PlayState extends MusicBeatState
 	private function popUpScore(note:Note = null):Void
 	{
 		var displayOnly:Bool = _botPopupFlushing;
-		var __allocH:Float = backend.PerfProbe.heapMB();	// C: 分配归因
+		var __allocH:Float = backend.PerfProbe.enabled ? backend.PerfProbe.heapMB() : 0;	// C: 分配归因
 		var daRating:Rating = null;
 		if (!displayOnly)
 		{
@@ -3849,7 +3876,7 @@ class PlayState extends MusicBeatState
 		// ---- 停手超时淡出: 时间用 songPosition, 暂停时自动冻结 ----
 		popupActive = true;
 		popupExpireAt = Conductor.songPosition + popupTimeoutMs / playbackRate;
-		backend.PerfProbe.addAlloc('弹窗', __allocH);	// C: 分配归因
+		if (__allocH > 0) backend.PerfProbe.addAlloc('弹窗', __allocH);	// C: 分配归因
 	}
 
 	/** Botplay 每帧结束时把本帧最后一次命中的评价/连击弹窗刷出来。 */
@@ -5585,6 +5612,53 @@ class PlayState extends MusicBeatState
 	static var EMPTY_ARGS:Array<Dynamic> = [];
 
 	// B2: 是否无任何脚本(条件编译兼容只开 LUA/HSCRIPT 其一的配置)
+	/** 检测当前是否有 Lua/HScript 定义了 onSpawnNote; 没有则物化循环无需逐音符派发脚本回调。 */
+	function refreshSpawnNoteListeners():Void
+	{
+		_spawnNoteHasLua = false;
+		#if LUA_ALLOWED
+		if (luaArray.length > 0)
+		{
+			for (i in 0...luaArray.length)
+			{
+				var sc:FunkinLua = luaArray[i];
+				if (sc == null || sc.closed) continue;
+				if (sc.callbacks.exists('onSpawnNote'))
+				{
+					_spawnNoteHasLua = true;
+					break;
+				}
+				if (sc.lua != null)
+				{
+					Lua.getglobal(sc.lua, 'onSpawnNote');
+					var __t:Int = Lua.type(sc.lua, -1);
+					Lua.pop(sc.lua, 1);
+					if (__t == Lua.LUA_TFUNCTION)
+					{
+						_spawnNoteHasLua = true;
+						break;
+					}
+				}
+			}
+		}
+		#end
+		_spawnNoteHasHScript = false;
+		#if HSCRIPT_ALLOWED
+		if (hscriptArray.length > 0)
+		{
+			for (i in 0...hscriptArray.length)
+			{
+				var sc:HScript = hscriptArray[i];
+				if (sc != null && sc.exists('onSpawnNote'))
+				{
+					_spawnNoteHasHScript = true;
+					break;
+				}
+			}
+		}
+		#end
+	}
+
 	function hasNoScripts():Bool
 	{
 		#if LUA_ALLOWED
