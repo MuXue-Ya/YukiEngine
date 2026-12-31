@@ -273,7 +273,7 @@ class FreeplayState extends MusicBeatState
 			rowIconPlates.push(iconPlate);
 
 			var iconSpr:FlxSprite = new FlxSprite();
-			applyIconGraphic(iconSpr, songs[i].songCharacter, 42);
+			applyIconGraphic(iconSpr, songs[i].songCharacter, 42, songs[i].folder);
 			iconSpr.x = iconBase.x + (46 - iconSpr.width) / 2;
 			iconSpr.y = iconBase.y + (46 - iconSpr.height) / 2;
 			iconSpr.visible = iconSpr.active = false;
@@ -330,7 +330,7 @@ class FreeplayState extends MusicBeatState
 		panelSprites.push(detailIconPlate);
 
 		detailIcon = new FlxSprite();
-		applyIconGraphic(detailIcon, songs[curSelected].songCharacter, 58);
+		applyIconGraphic(detailIcon, songs[curSelected].songCharacter, 58, songs[curSelected].folder);
 		detailIcon.x = detailIconBase.x + (detailIconBase.width - detailIcon.width) / 2;
 		detailIcon.y = detailIconBase.y + (detailIconBase.height - detailIcon.height) / 2;
 		add(detailIcon);
@@ -846,13 +846,18 @@ class FreeplayState extends MusicBeatState
 	}
 
 	/** 按 HealthIcon 同一套路径规则取角色图标，只显示第一帧，不播放动画。 */
-	function applyIconGraphic(spr:FlxSprite, char:String, artSize:Float):Void
+	function applyIconGraphic(spr:FlxSprite, char:String, artSize:Float, ?modFolder:String = null):Void
 	{
 		if (char == null || char.length < 1) char = 'face';
+		// 图标必须从歌曲所属 mod 加载: Freeplay 建列表时当前 mod 目录已被 loadTopMod 重置成第一个启用 mod,
+		// 直接查会找不到其它 mod 的图标而全部回退成默认笑脸。
+		var prevMod:String = Mods.currentModDirectory;
+		if (modFolder != null && modFolder.length > 0) Mods.currentModDirectory = modFolder;
 		var name:String = 'icons/' + char;
 		if (!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-' + char;
 		if (!Paths.fileExists('images/' + name + '.png', IMAGE)) name = 'icons/icon-face';
 		var graphic = Paths.image(name, null, true);
+		Mods.currentModDirectory = prevMod;
 		var fw2:Float = graphic.width / 2;
 		var fw3:Float = graphic.width / 3;
 		var gh:Float = graphic.height;
@@ -875,7 +880,7 @@ class FreeplayState extends MusicBeatState
 		charNameText.scale.set(Math.min(1, 268 / Math.max(1, charNameText.width)), 1);
 		if (detailIcon != null)
 		{
-			applyIconGraphic(detailIcon, song.songCharacter, 58);
+			applyIconGraphic(detailIcon, song.songCharacter, 58, song.folder);
 			detailIcon.x = detailIconBase.x + (detailIconBase.width - detailIcon.width) / 2;
 			detailIcon.y = detailIconBase.y + (detailIconBase.height - detailIcon.height) / 2;
 			detailIconPlate.color = pastelColor(song.color);
