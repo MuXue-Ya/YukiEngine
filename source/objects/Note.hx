@@ -50,6 +50,7 @@ class Note extends FlxSprite
 	public var noteData:Int = 0;
 
 	public var mustPress:Bool = false;
+	public var originalMustPress:Bool = false;	// 谱面原始侧: 对手模式翻转 mustPress 后仍保留脚本回调的原始归属
 	public var canBeHit:Bool = false;
 	public var tooLate:Bool = false;
 
@@ -326,6 +327,7 @@ class Note extends FlxSprite
 
 		// --- 判定/生命周期 ---
 		canBeHit = false;
+		originalMustPress = false;
 		tooLate = false;
 		wasGoodHit = false;
 		missed = false;

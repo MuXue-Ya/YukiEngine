@@ -169,6 +169,7 @@ class PlayState extends MusicBeatState
 	public var chartTimes:Array<Float> = [];	// 排序后的判定时刻
 	public var chartDataI:Array<Int> = [];		// 0-3 方向
 	public var chartPress:Array<Bool> = [];		// mustPress
+	public var chartOrigPress:Array<Bool> = [];	// 谱面原始玩家侧(脚本回调按它路由)
 	public var chartSus:Array<Float> = [];		// sustainLength
 	public var chartGf:Array<Bool> = [];		// gfNote
 	public var chartType:Array<Dynamic> = [];	// noteType(原始 String/Int/null)
@@ -1948,6 +1949,7 @@ class PlayState extends MusicBeatState
 				chartTimes.push(daStrumTime);
 				chartDataI.push(daNoteData);
 				chartPress.push(gottaHitNote);
+				chartOrigPress.push(originalPlayerSide);
 				chartSus.push(songNotes[2]);
 				chartGf.push(section.gfSection && (songNotes[1] < 4));
 				var nt:Dynamic = songNotes[3];
@@ -1965,14 +1967,14 @@ class PlayState extends MusicBeatState
 				var ta:Float = chartTimes[a]; var tb:Float = chartTimes[b];
 				return ta < tb ? -1 : (ta > tb ? 1 : 0);
 			});
-			var t2:Array<Float> = []; var d2:Array<Int> = []; var p2:Array<Bool> = [];
+			var t2:Array<Float> = []; var d2:Array<Int> = []; var p2:Array<Bool> = []; var op2:Array<Bool> = [];
 			var s2:Array<Float> = []; var g2:Array<Bool> = []; var ty2:Array<Dynamic> = [];
 			for (i in 0...n) {
 				var k:Int = order[i];
-				t2.push(chartTimes[k]); d2.push(chartDataI[k]); p2.push(chartPress[k]);
+				t2.push(chartTimes[k]); d2.push(chartDataI[k]); p2.push(chartPress[k]); op2.push(chartOrigPress[k]);
 				s2.push(chartSus[k]); g2.push(chartGf[k]); ty2.push(chartType[k]);
 			}
-			chartTimes = t2; chartDataI = d2; chartPress = p2;
+			chartTimes = t2; chartDataI = d2; chartPress = p2; chartOrigPress = op2;
 			chartSus = s2; chartGf = g2; chartType = ty2;
 		}
 		// 大规模谱面: 物化前做 Seiun Turbo 幽灵音符折叠(同轨同侧屏幕间距<4px 的普通 tap 合并为一个代表,
@@ -2015,6 +2017,7 @@ class PlayState extends MusicBeatState
 		var outTimes:Array<Float> = [];
 		var outData:Array<Int> = [];
 		var outPress:Array<Bool> = [];
+		var outOrig:Array<Bool> = [];
 		var outSus:Array<Float> = [];
 		var outGf:Array<Bool> = [];
 		var outType:Array<Dynamic> = [];
@@ -2054,6 +2057,7 @@ class PlayState extends MusicBeatState
 			outTimes.push(t);
 			outData.push(chartDataI[i]);
 			outPress.push(press);
+			outOrig.push(chartOrigPress[i]);
 			outSus.push(sus);
 			outGf.push(gf);
 			outType.push(typ);
@@ -2072,6 +2076,7 @@ class PlayState extends MusicBeatState
 		chartTimes = outTimes;
 		chartDataI = outData;
 		chartPress = outPress;
+		chartOrigPress = outOrig;
 		chartSus = outSus;
 		chartGf = outGf;
 		chartType = outType;
@@ -2096,6 +2101,7 @@ class PlayState extends MusicBeatState
 		var daStrumTime:Float = chartTimes[idx];
 		var daNoteData:Int = chartDataI[idx];
 		var gottaHitNote:Bool = chartPress[idx];
+		var origPlayerSide:Bool = chartOrigPress[idx];
 
 		var oldNote:Note = null;
 		if (unspawnNotes.length > 0)
@@ -2104,6 +2110,7 @@ class PlayState extends MusicBeatState
 		// C1: 从对象池取音符(池空时才 new), 避免每音符构造/销毁的 GC 抖动
 		var swagNote:Note = Note.obtain(daStrumTime, daNoteData, oldNote);
 		swagNote.mustPress = gottaHitNote;
+		swagNote.originalMustPress = origPlayerSide;
 		swagNote.sustainLength = chartSus[idx];
 		swagNote.gfNote = chartGf[idx];
 		swagNote.noteType = chartType[idx];
@@ -2171,6 +2178,7 @@ class PlayState extends MusicBeatState
 
 		var sustainNote:Note = Note.obtain(pendingHoldTime + (chartStepCrochet * susNote), pendingHoldData, oldNote, true);
 		sustainNote.mustPress = swagNote.mustPress;
+		sustainNote.originalMustPress = swagNote.originalMustPress;
 		sustainNote.gfNote = swagNote.gfNote;
 		sustainNote.noteType = swagNote.noteType;
 		sustainNote.scrollFactor.set();
@@ -4512,8 +4520,10 @@ class PlayState extends MusicBeatState
 			backend.GhostTrail.onOpponentSing(noteActor, note.strumTime);
 		if (!hasNoScripts())
 		{
-			var result:Dynamic = callOnLuas('opponentNoteHitPre', [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
-			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHitPre', [note]);
+			// 对手模式: 自动侧是谱面原始玩家侧, 脚本回调按原始侧路由(否则特殊箭头脚本只监听 goodNoteHit 会收不到)
+			var autoCallback:String = (ClientPrefs.data.scriptFeaturesOpponentMode && note.originalMustPress) ? 'goodNoteHitPre' : 'opponentNoteHitPre';
+			var result:Dynamic = callOnLuas(autoCallback, [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript(autoCallback, [note]);
 		}
 
 		if (songName != 'tutorial')
@@ -4587,8 +4597,9 @@ class PlayState extends MusicBeatState
 		
 		if (!hasNoScripts())
 		{
-			var result:Dynamic = callOnLuas('opponentNoteHit', [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
-			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('opponentNoteHit', [note]);
+			var autoCallback2:String = (ClientPrefs.data.scriptFeaturesOpponentMode && note.originalMustPress) ? 'goodNoteHit' : 'opponentNoteHit';
+			var result:Dynamic = callOnLuas(autoCallback2, [noteIndexFast(note), Math.abs(note.noteData), note.noteType, note.isSustainNote]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript(autoCallback2, [note]);
 		}
 
 		if (!note.isSustainNote) invalidateNote(note);
@@ -4613,8 +4624,10 @@ class PlayState extends MusicBeatState
 
 		if (!hasNoScripts())
 		{
-			var result:Dynamic = callOnLuas('goodNoteHitPre', [noteIndexFast(note), leData, leType, isSus]);
-			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHitPre', [note]);
+			// 对手模式: 玩家控制的是谱面原始对手侧, 对应脚本回调名也按原始侧切换
+			var hitPreCallback:String = (ClientPrefs.data.scriptFeaturesOpponentMode && !note.originalMustPress) ? 'opponentNoteHitPre' : 'goodNoteHitPre';
+			var result:Dynamic = callOnLuas(hitPreCallback, [noteIndexFast(note), leData, leType, isSus]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript(hitPreCallback, [note]);
 		}
 
 		note.wasGoodHit = true;
@@ -4716,8 +4729,9 @@ class PlayState extends MusicBeatState
 
 		if (!hasNoScripts())
 		{
-			var result:Dynamic = callOnLuas('goodNoteHit', [noteIndexFast(note), leData, leType, isSus]);
-			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript('goodNoteHit', [note]);
+			var hitCallback:String = (ClientPrefs.data.scriptFeaturesOpponentMode && !note.originalMustPress) ? 'opponentNoteHit' : 'goodNoteHit';
+			var result:Dynamic = callOnLuas(hitCallback, [noteIndexFast(note), leData, leType, isSus]);
+			if(result != LuaUtils.Function_Stop && result != LuaUtils.Function_StopHScript && result != LuaUtils.Function_StopAll) callOnHScript(hitCallback, [note]);
 		}
 
 		if(!note.isSustainNote) invalidateNote(note);
