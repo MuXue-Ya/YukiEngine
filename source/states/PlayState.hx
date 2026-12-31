@@ -4929,16 +4929,19 @@ class PlayState extends MusicBeatState
 							_frameBotHits++;
 							goodNoteHit(daNote);
 						}
-						else if (!daNote.ignoreNote && !daNote.hitCausesMiss)
+						else if (!daNote.isSustainNote && !daNote.ignoreNote && !daNote.hitCausesMiss)
 						{
-							// 预算耗尽: 廉价结算, 避免音符滞留/长按尾段冲出受体。
+							// 预算耗尽: 廉价结算, 避免音符滞留。
+							// 只对普通 tap: 长按小段必须走 goodNoteHit(加血/连体判定), 廉价结算不加血。
 							botSettleDueNote(daNote);
 						}
 					}
-					else if (__due && !daNote.ignoreNote && !daNote.hitCausesMiss)
+					else if (__due && !daNote.isSustainNote && !daNote.ignoreNote && !daNote.hitCausesMiss)
 					{
 						// 已经到时间但错过了 canBeHit 窗口(帧抖动/高密度/剔除边界):
 						// 仍按过期判定直接结算回收, 不让它画在受体上方再飞走。
+						// 长按小段除外: 它们早侧判定窗为 0(earlyHitMult=0), 到期帧 canBeHit 必为 false,
+						// 这里若吞掉就永远不进 goodNoteHit → botplay 长条不持续加血/不播动画。
 						botSettleDueNote(daNote);
 					}
 				}
