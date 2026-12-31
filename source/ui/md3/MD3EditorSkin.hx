@@ -38,7 +38,8 @@ class MD3EditorSkin
 		menu.replaceBack(skin);
 		// FlxUITabMenu.replaceBack 只替换 members，不同步私有 _back；之后 stackTabs 会把已销毁的旧背景重新加回成员并触发空帧崩溃
 		@:privateAccess menu._back = skin;
-		skin.alpha = FrostPanel.cardAlpha(0.98);
+		// 编辑器面板叠在手绘背景上, 半透明会透出底图看起来像错位 —— 保持不透明
+		skin.alpha = 1.0;
 
 		for (i in 0...menu.numTabs)
 		{
