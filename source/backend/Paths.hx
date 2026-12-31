@@ -765,7 +765,8 @@ class Paths
 
 	public static function fileExists(key:String, type:AssetType, ?ignoreMods:Bool = false, ?library:String = null)
 	{
-		var cacheKey:String = key + "_" + type + "_" + ignoreMods + "_" + library;
+		// 同 modFolders: 文件是否存在取决于当前 mod 目录, 缓存键必须包含它
+		var cacheKey:String = key + "_" + type + "_" + ignoreMods + "_" + library + "_" + modCacheContext();
 		var cachedResult = fileExistsCache.get(cacheKey);
 		if (cachedResult != null) return cachedResult;
 
@@ -1015,6 +1016,15 @@ class Paths
 		return cachedSound;
 	}
 
+	static function modCacheContext():String
+	{
+		#if MODS_ALLOWED
+		return (Mods.currentModDirectory != null ? Mods.currentModDirectory : '') + '|' + Mods.getGlobalMods().join(',');
+		#else
+		return '';
+		#end
+	}
+
 	#if MODS_ALLOWED
 	inline static public function mods(key:String = '') {
 		return #if mobile StorageSystem.getDirectory() + #end 'mods/' + key;
@@ -1053,7 +1063,9 @@ class Paths
 	}
 
 	static public function modFolders(key:String) {
-		var cachedPath = pathCache.get(key);
+		// 缓存键必须带当前 mod 目录: 只按 key 缓存会在切换 mod 后复用上一个 mod 的路径/结果
+		var cacheKey:String = modCacheContext() + '|' + key;
+		var cachedPath = pathCache.get(cacheKey);
 		if (cachedPath != null) return cachedPath;
 
 		var basePath:String = #if mobile StorageSystem.getDirectory() + #end 'mods/';
@@ -1061,7 +1073,7 @@ class Paths
 		if(Mods.currentModDirectory != null && Mods.currentModDirectory.length > 0) {
 			var fileToCheck:String = basePath + Mods.currentModDirectory + '/' + key;
 			if(FileSystem.exists(fileToCheck)) {
-				pathCache.set(key, fileToCheck);
+				pathCache.set(cacheKey, fileToCheck);
 				return fileToCheck;
 			}
 		}
@@ -1069,13 +1081,13 @@ class Paths
 		for(mod in Mods.getGlobalMods()){
 			var fileToCheck:String = basePath + mod + '/' + key;
 			if(FileSystem.exists(fileToCheck)) {
-				pathCache.set(key, fileToCheck);
+				pathCache.set(cacheKey, fileToCheck);
 				return fileToCheck;
 			}
 		}
 		
 		var defaultPath:String = basePath + key;
-		pathCache.set(key, defaultPath);
+		pathCache.set(cacheKey, defaultPath);
 		return defaultPath;
 	}
 	#end
