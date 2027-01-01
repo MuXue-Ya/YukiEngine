@@ -1317,19 +1317,19 @@ class PlayState extends MusicBeatState
 				switch (swagCounter)
 				{
 					case 0:
-						FlxG.sound.play(Paths.sound('intro3' + introSoundsSuffix), 0.6);
+						playIntroSound('intro3');
 						tick = THREE;
 					case 1:
 						countdownReady = createCountdownSprite(introAlts[0], antialias);
-						FlxG.sound.play(Paths.sound('intro2' + introSoundsSuffix), 0.6);
+						playIntroSound('intro2');
 						tick = TWO;
 					case 2:
 						countdownSet = createCountdownSprite(introAlts[1], antialias);
-						FlxG.sound.play(Paths.sound('intro1' + introSoundsSuffix), 0.6);
+						playIntroSound('intro1');
 						tick = ONE;
 					case 3:
 						countdownGo = createCountdownSprite(introAlts[2], antialias);
-						FlxG.sound.play(Paths.sound('introGo' + introSoundsSuffix), 0.6);
+						playIntroSound('introGo');
 						tick = GO;
 					case 4:
 						tick = START;
@@ -1353,6 +1353,17 @@ class PlayState extends MusicBeatState
 			}, 5);
 		}
 		return true;
+	}
+
+	/**
+	 * 播放倒计时音效; 缺失资源时跳过而不是把 null 传给 FlxG.sound.play。
+	 * 旧实现: 模组脚本把 introSoundsSuffix 设成 'pixel'(漏了前导 '-') 时拼出 intro3pixel,
+	 * Paths.sound 返回 null → FlxSound.updateTransform 空引用崩溃(Paranoia 模组实测)。
+	 */
+	function playIntroSound(name:String):Void
+	{
+		var snd = Paths.sound(name + introSoundsSuffix);
+		if (snd != null) FlxG.sound.play(snd, 0.6);
 	}
 
 	inline private function createCountdownSprite(image:String, antialias:Bool):FlxSprite

@@ -1404,18 +1404,23 @@ class FunkinLua {
 			FlxG.sound.playMusic(Paths.music(sound), volume, loop);
 		});
 		Lua_helper.add_callback(lua, "playSound", function(sound:String, volume:Float = 1, ?tag:String = null) {
+			// 缺失音效保护: Paths.sound 返回 null 时 FlxG.sound.play 会在复用的 FlxSound 上
+			// 空引用 _transform 崩溃(Paranoia 模组实测: introSoundsSuffix 写错拼出不存在的音效名)。
+			// 与 Modchart 语义一致: 找不到就静默跳过, 不让脚本写错音效名把整个游戏打崩。
+			var __snd = Paths.sound(sound);
+			if(__snd == null) return;
 			if(tag != null && tag.length > 0) {
 				tag = tag.replace('.', '');
 				if(game.modchartSounds.exists(tag)) {
 					game.modchartSounds.get(tag).stop();
 				}
-				game.modchartSounds.set(tag, FlxG.sound.play(Paths.sound(sound), volume, false, null, true, function() {
+				game.modchartSounds.set(tag, FlxG.sound.play(__snd, volume, false, null, true, function() {
 					game.modchartSounds.remove(tag);
 					game.callOnLuas('onSoundFinished', [tag]);
 				}));
 				return;
 			}
-			FlxG.sound.play(Paths.sound(sound), volume);
+			FlxG.sound.play(__snd, volume);
 		});
 		Lua_helper.add_callback(lua, "stopSound", function(tag:String) {
 			if(tag != null && tag.length > 1 && game.modchartSounds.exists(tag)) {
