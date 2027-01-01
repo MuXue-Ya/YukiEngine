@@ -166,14 +166,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if ! gh release view v1.0.5 >/dev/null 2>&1; then
-            gh release create v1.0.5 --target master \
-              --title "YukiEngine v1.0.5 重构版" \
-              --notes "YukiEngine v1.0.5 重构版：密集谱面性能优化（音符复用缓存、单帧动画更新跳过）、KPS 拖条重做、对手模式/血条/推条修复、帧率上限设置。Android APK 与 PC Windows x64 便携包。" \
-              || gh release view v1.0.5
+          if ! gh release view v1.0.5-hotfix >/dev/null 2>&1; then
+            gh release create v1.0.5-hotfix --target master \
+              --title "YukiEngine v1.0.5 hotfix" \
+              --notes "YukiEngine v1.0.5 hotfix：稳帧与 GC 优化（hxcpp GC 修复合入、每行谱面物化帧预算、图集/皮肤纯缓存快路径、限帧器锚定网格化）；修复 Botplay 长条不持续加血与动画保持。" \
+              || gh release view v1.0.5-hotfix
           fi
-          gh release upload v1.0.5 export/release/android/bin/app/build/outputs/apk/release/YukiEngine-release.apk#YukiEngine-v1.0.5.apk --clobber
-          gh release upload v1.0.5 LICENSE NOTICE --clobber
+          cp -f export/release/android/bin/app/build/outputs/apk/release/YukiEngine-release.apk YukiEngine-v1.0.5-hotfix.apk
+          gh release upload v1.0.5-hotfix YukiEngine-v1.0.5-hotfix.apk --clobber
+          gh release upload v1.0.5-hotfix LICENSE NOTICE --clobber
           # 直链下载通道: release 资产是原始 APK 文件, 不经 artifact 的 zip 打包
           gh release view ci-latest >/dev/null 2>&1 || gh release create ci-latest             --title "CI 最新构建"             --notes "master 每次构建自动覆盖；下载 YukiEngine-release.apk 直接安装。"             --prerelease || true
           gh release upload ci-latest export/release/android/bin/app/build/outputs/apk/release/*.apk --clobber
