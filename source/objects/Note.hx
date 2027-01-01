@@ -512,23 +512,35 @@ class Note extends FlxSprite
 
 	// 皮肤路径自动纠错: 谱面常把 arrowSkin 写成 "NOTE_assets"(漏了 noteSkins/ 前缀),
 	// 原逻辑找不到图直接返回 null 导致箭头变黑块。这里自动补 noteSkins/ 前缀, 再不行回退默认皮肤。
+	// 皮肤解析缓存: 密集谱每行物化都会调 resolveNoteSkinKey, 旧实现每次 1~3 次 Paths.fileExists
+	// (缓存键拼接 + modFolders 扫盘)。同一首歌内 arrowSkin 不变, 按输入缓存后整歌只剩几次查询。
+	static var _skinResolveCache:Map<String, String> = new Map<String, String>();
+
 	public static function resolveNoteSkinKey(rawSkin:String, isPixel:Bool = false):String
 	{
+		var cacheKey:String = (isPixel ? 'p|' : 'n|') + (rawSkin != null ? rawSkin : '');
+		var hit:String = _skinResolveCache.get(cacheKey);
+		if (hit != null) return hit;
 		var fallback:String = isPixel ? defaultNoteSkin : defaultNoteSkin;
 		var key:String = (rawSkin != null) ? StringTools.trim(rawSkin) : '';
-		if (key.length == 0) return fallback;
-		var dir:String = isPixel ? 'pixelUI/' : 'images/';
+		if (key.length == 0) return cacheSkinResolve(cacheKey, fallback);
 		var prefix:String = isPixel ? 'pixelUI/' : '';
-		if (Paths.fileExists('images/' + prefix + key + '.png', IMAGE)) return key;
+		if (Paths.fileExists('images/' + prefix + key + '.png', IMAGE)) return cacheSkinResolve(cacheKey, key);
 		// 无目录前缀时尝试 noteSkins/ 子目录
 		if (key.indexOf('/') < 0)
 		{
 			var sub:String = 'noteSkins/' + key;
-			if (Paths.fileExists('images/' + prefix + sub + '.png', IMAGE)) return sub;
+			if (Paths.fileExists('images/' + prefix + sub + '.png', IMAGE)) return cacheSkinResolve(cacheKey, sub);
 		}
 		// 回退默认皮肤
-		if (Paths.fileExists('images/' + prefix + fallback + '.png', IMAGE)) return fallback;
-		return fallback;
+		if (Paths.fileExists('images/' + prefix + fallback + '.png', IMAGE)) return cacheSkinResolve(cacheKey, fallback);
+		return cacheSkinResolve(cacheKey, fallback);
+	}
+
+	static function cacheSkinResolve(cacheKey:String, value:String):String
+	{
+		_skinResolveCache.set(cacheKey, value);
+		return value;
 	}
 
 	var _lastNoteOffX:Float = 0;
@@ -747,6 +759,12 @@ class Note extends FlxSprite
 	{
 		super.destroy();
 		_lastValidChecked = '';
+	}
+
+	/** 换歌/谱面 arrowSkin 变化时调用: 清掉皮肤解析缓存(路径存在性可能随 mod 变化)。 */
+	public static function clearSkinResolveCache():Void
+	{
+		_skinResolveCache.clear();
 	}
 
 	public function followStrumNote(myStrum:StrumNote, fakeCrochet:Float, songSpeed:Float = 1, ?cosDir:Null<Float>, ?sinDir:Null<Float>)

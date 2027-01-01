@@ -1785,6 +1785,7 @@ class PlayState extends MusicBeatState
 		notes = new NoteGroup();	// 按轨道分桶绘制, 同轨连续可复用 Flixel 批次
 		noteGroup.add(notes);
 		Note.resetCounters();	// C1 诊断: 每歌归零, 结束时的[池]日志只统计本歌
+		Note.clearSkinResolveCache();	// 换歌: arrowSkin 可能变, 皮肤解析缓存重建
 		backend.GhostTrail.reset();	// 残影缓存/池每歌清空, 防跨曲污染
 
 		var noteData:Array<SwagSection>;
@@ -2561,6 +2562,7 @@ class PlayState extends MusicBeatState
 			// 稳帧: 本帧谱面物化只允许吃 CHART_PHASE_BUDGET_MS, 到点立即停手(下一帧继续补), 不再出现几十 ms 的长帧
 			var __chartDeadline:Float = haxe.Timer.stamp() * 1000 + CHART_PHASE_BUDGET_MS;
 			var __chartStopped:Bool = false;
+			var __urgentFilled:Int = 0;
 
 			// 先续建上一行未完成的长按 sustain 链(每帧最多 __refillBudget 段)
 			if (pendingHoldNote != null)
@@ -2613,8 +2615,15 @@ class PlayState extends MusicBeatState
 					__filled++;
 					if (pendingHoldNote != null) __needsSort = true;
 					if (pendingHoldNote != null || __filled >= __refillBudget) break;
-					// 预算保底: 800ms 内的行必须物化(否则会饿死可打音符); 更远的行超预算就停手
-					if (__t - Conductor.songPosition > 800 && (__filled & 7) == 0 && haxe.Timer.stamp() * 1000 >= __chartDeadline) break;
+					// 预算: 每行都查(单行物化在密集谱可达 10ms+, 按 8 行查会把 deadline 形同虚设);
+					// 保底只给 800ms 内的普通 tap 且最多 32 行, 长按头不吃豁免(它的尾段分帧续建不急)
+					if (haxe.Timer.stamp() * 1000 >= __chartDeadline)
+					{
+						var __urgent:Bool = __t - Conductor.songPosition <= 800
+							&& chartSus[chartIdx - 1] <= 0 && !chartGf[chartIdx - 1] && __urgentFilled < 32;
+						if (__urgent) __urgentFilled++;
+						else break;
+					}
 				}
 			}
 			// 只有生成过长按链/发生乱序时才需要排序；普通按时间推进的谱面行本来就是有序的
@@ -2740,6 +2749,21 @@ class PlayState extends MusicBeatState
 								if (__turboFastPath) removeTurboActiveAt(__ni);
 								if (!__turboFastPath) __ni++;
 								continue;
+							}
+							// 已剔除音符: 只做廉价的"该恢复了没"检查(一次减法+比较), 不进完整更新
+							if (daNote.culled)
+							{
+								var __back:Float = (daNote.strumTime - Conductor.songPosition) * 0.45
+									* (songSpeed / playbackRate) * daNote.multSpeed;
+								var __cullDist:Float = daNote.mustPress ? _cullDistPlayer : _cullDistOpponent;
+								if (__back > __cullDist && Conductor.songPosition <= noteKillOffset + daNote.strumTime)
+								{
+									if (!__turboFastPath) __ni++;
+									continue;
+								}
+								daNote.culled = false;
+								daNote.visible = true;
+								daNote.active = true;
 							}
 							updateDaNote(daNote, fakeCrochet);
 							if (notes.length != __lenBefore) _noteSortNeedsValidation = true;
