@@ -66,8 +66,9 @@ class Main extends Sprite
 		// 把空闲余量再抬一档, 让堆在【加载屏】里就长到位, 打歌中不再现扩; 同时回收次数再降一半。
 		// 代价: 预留多占 ~64MB(曲2 实测堆 345MB → 预留约 505MB, 5GB 机器可承受)。
 		#if cpp
-		cpp.vm.Gc.setMinimumFreeSpace(160 * 1024 * 1024);	// 96 → 160MB: 空闲低于此值才 GC/扩堆
-		cpp.vm.Gc.setTargetFreeSpacePercentage(50);			// 40 → 50%: 每次扩得更整, 扩的次数更少
+		// SeiunEngine hxcpp fork: 强制回收会释放全空块组, 堆不再只涨不缩, 水位降回 96MB/40% 省 RSS
+		cpp.vm.Gc.setMinimumFreeSpace(96 * 1024 * 1024);
+		cpp.vm.Gc.setTargetFreeSpacePercentage(40);
 		#end
 
         #if mobile
