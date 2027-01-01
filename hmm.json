@@ -50,8 +50,8 @@
       "name": "hxcpp",
       "type": "git",
       "dir": null,
-      "ref": "8aa2c9bd5a30501ee099518ac8cd32653ad9c788",
-      "url": "https://github.com/FunkinCrew/hxcpp"
+      "ref": "seiunengine-4.3.175",
+      "url": "https://github.com/mohong2/hxcpp.git"
     },
     {
       "name": "hxCodec",
