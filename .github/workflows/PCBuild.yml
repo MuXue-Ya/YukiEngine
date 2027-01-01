@@ -83,13 +83,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          if ! gh release view v1.0.5 >/dev/null 2>&1; then
-            gh release create v1.0.5 --target master \
-              --title "YukiEngine v1.0.5 重构版" \
-              --notes "YukiEngine v1.0.5 重构版：密集谱面性能优化（音符复用缓存、单帧动画更新跳过）、KPS 拖条重做、对手模式/血条/推条修复、帧率上限设置。Android APK 与 PC Windows x64 便携包。" \
-              || gh release view v1.0.5
+          if ! gh release view v1.0.5-hotfix >/dev/null 2>&1; then
+            gh release create v1.0.5-hotfix --target master \
+              --title "YukiEngine v1.0.5 hotfix" \
+              --notes "YukiEngine v1.0.5 hotfix：稳帧与 GC 优化、Botplay 长条加血与动画保持修复。Android APK 与 PC Windows x64 便携包。" \
+              || gh release view v1.0.5-hotfix
           fi
-          gh release upload v1.0.5 YukiEngine-PC-Windows-x64.zip YukiEngine-PC-Windows-x64.zip.sha256 --clobber
+          gh release upload v1.0.5-hotfix YukiEngine-PC-Windows-x64.zip YukiEngine-PC-Windows-x64.zip.sha256 --clobber
           gh release view pc-latest >/dev/null 2>&1 || gh release create pc-latest --title "YukiEngine PC (Windows x64 最新构建)" --notes "电脑版自动构建；下载 YukiEngine-PC-Windows-x64.zip 解压即玩（已内置视频播放库）。" --prerelease || true
           gh release upload pc-latest YukiEngine-PC-Windows-x64.zip YukiEngine-PC-Windows-x64.zip.sha256 --clobber
           {
