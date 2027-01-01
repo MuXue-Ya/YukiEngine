@@ -871,6 +871,19 @@ class Paths
 
 	static public function getSparrowAtlas(key:String, ?library:String = null, ?allowGPU:Bool = true):FlxAtlasFrames
 	{
+		// 纯缓存快路径: 图集帧已解析、对应纹理仍在本实例的 Paths 跟踪表里且未被回收时直接返回,
+		// 不走 Paths.image 的 mod 目录扫描(密集谱每行物化都调一次, 旧路径每次白查一串 mod 目录才命中图集)。
+		var cachedFast:FlxAtlasFrames = atlasFrameCache.get(key);
+		if (cachedFast != null && cachedFast.parent != null && cachedFast.parent.bitmap != null)
+		{
+			var trackedFile:String = cachedFast.parent.key;
+			if (trackedFile != null && currentTrackedAssets.get(trackedFile) == cachedFast.parent)
+			{
+				localTrackedAssets.set(trackedFile, true);
+				texTouch(trackedFile);
+				return cachedFast;
+			}
+		}
 		var imageLoaded:FlxGraphic = image(key, library, allowGPU);
 
 		var hit:FlxAtlasFrames = atlasFrameCache.get(key);
