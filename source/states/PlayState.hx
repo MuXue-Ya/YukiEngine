@@ -2562,7 +2562,6 @@ class PlayState extends MusicBeatState
 			// 稳帧: 本帧谱面物化只允许吃 CHART_PHASE_BUDGET_MS, 到点立即停手(下一帧继续补), 不再出现几十 ms 的长帧
 			var __chartDeadline:Float = haxe.Timer.stamp() * 1000 + CHART_PHASE_BUDGET_MS;
 			var __chartStopped:Bool = false;
-			var __urgentFilled:Int = 0;
 
 			// 先续建上一行未完成的长按 sustain 链(每帧最多 __refillBudget 段)
 			if (pendingHoldNote != null)
@@ -2615,15 +2614,11 @@ class PlayState extends MusicBeatState
 					__filled++;
 					if (pendingHoldNote != null) __needsSort = true;
 					if (pendingHoldNote != null || __filled >= __refillBudget) break;
-					// 预算: 每行都查(单行物化在密集谱可达 10ms+, 按 8 行查会把 deadline 形同虚设);
-					// 保底只给 800ms 内的普通 tap 且最多 32 行, 长按头不吃豁免(它的尾段分帧续建不急)
-					if (haxe.Timer.stamp() * 1000 >= __chartDeadline)
-					{
-						var __urgent:Bool = __t - Conductor.songPosition <= 800
-							&& chartSus[chartIdx - 1] <= 0 && !chartGf[chartIdx - 1] && __urgentFilled < 32;
-						if (__urgent) __urgentFilled++;
-						else break;
-					}
+					// 预算: 每行都查(单行物化在密集谱不便宜, 按 8 行查会把 deadline 形同虚设)。
+					// 800ms 内的行是游玩必需, 无数量上限(数量由谱面密度×帧时长天然限定), 预算只限更远的预生成;
+					// 上轮给保底加 32 行上限把追赶速度卡死, 落后 2 秒后全走过期批量计数 → 箭头全消失, 教训。
+					if (haxe.Timer.stamp() * 1000 >= __chartDeadline
+						&& __t - Conductor.songPosition > 800) break;
 				}
 			}
 			// 只有生成过长按链/发生乱序时才需要排序；普通按时间推进的谱面行本来就是有序的
@@ -2749,6 +2744,23 @@ class PlayState extends MusicBeatState
 								if (__turboFastPath) removeTurboActiveAt(__ni);
 								if (!__turboFastPath) __ni++;
 								continue;
+							}
+							// 已剔除音符: 只做廉价的"该恢复了没"检查, 不进完整更新(密集段 2000+ 音符大头在这)。
+							// __back = 判定线到音符的当前距离; 距离仍大于剔除线 = 还该睡; 否则恢复走正常路径。
+							if (daNote.culled)
+							{
+								var __dist:Float = (Conductor.songPosition - daNote.strumTime) * 0.45
+									* (songSpeed / playbackRate) * daNote.multSpeed;
+								if (__dist < 0) __dist = -__dist;
+								if (__dist > (daNote.mustPress ? _cullDistPlayer : _cullDistOpponent)
+									&& Conductor.songPosition <= noteKillOffset + daNote.strumTime)
+								{
+									if (!__turboFastPath) __ni++;
+									continue;
+								}
+								daNote.culled = false;
+								daNote.visible = true;
+								daNote.active = true;
 							}
 							updateDaNote(daNote, fakeCrochet);
 							if (notes.length != __lenBefore) _noteSortNeedsValidation = true;
