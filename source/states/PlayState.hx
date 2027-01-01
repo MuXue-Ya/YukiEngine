@@ -2750,21 +2750,6 @@ class PlayState extends MusicBeatState
 								if (!__turboFastPath) __ni++;
 								continue;
 							}
-							// 已剔除音符: 只做廉价的"该恢复了没"检查(一次减法+比较), 不进完整更新
-							if (daNote.culled)
-							{
-								var __back:Float = (daNote.strumTime - Conductor.songPosition) * 0.45
-									* (songSpeed / playbackRate) * daNote.multSpeed;
-								var __cullDist:Float = daNote.mustPress ? _cullDistPlayer : _cullDistOpponent;
-								if (__back > __cullDist && Conductor.songPosition <= noteKillOffset + daNote.strumTime)
-								{
-									if (!__turboFastPath) __ni++;
-									continue;
-								}
-								daNote.culled = false;
-								daNote.visible = true;
-								daNote.active = true;
-							}
 							updateDaNote(daNote, fakeCrochet);
 							if (notes.length != __lenBefore) _noteSortNeedsValidation = true;
 							queueNoteForSort(daNote, noteMembers);
