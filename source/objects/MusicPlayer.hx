@@ -180,10 +180,9 @@ class MusicPlayer extends FlxGroup
 		}
 
 		var songName:String = instance.songs[FreeplayState.curSelected].songName;
-		if (paused)
-			songTxt.text = songName + '（已暂停）';
-		else
-			songTxt.text = songName;
+		var songLabel:String = paused ? songName + '（已暂停）' : songName;
+		if (songTxt.text != songLabel)
+			songTxt.text = songLabel;
 
 		positionSong();
 		if (buttonJustPressed(fasterBtn)) changePlaybackRate(1);
@@ -199,7 +198,9 @@ class MusicPlayer extends FlxGroup
 			instance.doBack();
 			return;
 		}
-		if (pauseBtnText != null) pauseBtnText.text = paused ? '继续' : '暂停';
+		var pauseLabel:String = paused ? '继续' : '暂停';
+		if (pauseBtnText != null && pauseBtnText.text != pauseLabel)
+			pauseBtnText.text = pauseLabel;
 		#end
 
 		if (instance.controls.UI_LEFT_P)
@@ -435,10 +436,17 @@ class MusicPlayer extends FlxGroup
 		// 文字全部居中于卡片内, 不再随歌名长度漂移
 	}
 
+	// FlxText.text 赋值 = 全画布重光栅化, 每帧写就是每帧重建; 时间显示只精确到秒, 秒没变就不动
+	var _lastTimeLabel:String = '';
+
 	function updateTimeTxt()
 	{
 		var text = FlxStringUtil.formatTime(FlxG.sound.music.time / 1000, false) + ' / ' + FlxStringUtil.formatTime(FlxG.sound.music.length / 1000, false);
-		timeTxt.text = text;
+		if (text != _lastTimeLabel)
+		{
+			_lastTimeLabel = text;
+			timeTxt.text = text;
+		}
 	}
 
 	function setPlaybackRate()

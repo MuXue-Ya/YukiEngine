@@ -21,7 +21,10 @@ class TextFunctions
 			var obj:FlxText = LuaUtils.getTextObject(tag);
 			if(obj != null)
 			{
-				obj.text = text;
+				// FlxText.text 赋值即全画布重光栅化; 脚本若在 onUpdate 里每帧 setText 同值
+				// 会造成每帧重建。同值短路, 语义不变、开销归零。
+				if(obj.text != text)
+					obj.text = text;
 				return true;
 			}
 			FunkinLua.luaTrace("setTextString: Object " + tag + " doesn't exist!", false, false, FlxColor.RED);
