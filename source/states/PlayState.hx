@@ -2574,20 +2574,16 @@ class PlayState extends MusicBeatState
 			var __chartDeadline:Float = haxe.Timer.stamp() * 1000 + CHART_PHASE_BUDGET_MS;
 			var __chartStopped:Bool = false;
 
-			// 先续建上一行未完成的长按 sustain 链(每帧最多 __refillBudget 段)
+			// 长按 sustain 链必须一次建完: 分帧续建会让 pendingHoldNote 长时间非空,
+			// 卡住 unspawnNotes -> notes 搬运, 长按头滞留到续建完成才按当前时间定位进屏幕中段,
+			// 表现为箭头突然出现/飞出去。
 			if (pendingHoldNote != null)
 			{
 				if (pendingHoldNext <= pendingHoldTotal) __needsSort = true;
-				while (pendingHoldNext <= pendingHoldTotal && __filled < __refillBudget)
+				while (pendingHoldNext <= pendingHoldTotal)
 				{
 					makeChartSustain(pendingHoldNext);
 					pendingHoldNext++;
-					__filled++;
-					if ((__filled & 7) == 0 && haxe.Timer.stamp() * 1000 >= __chartDeadline)
-					{
-						__chartStopped = true;
-						break;
-					}
 				}
 				if (pendingHoldNext > pendingHoldTotal)
 					pendingHoldNote = null;
