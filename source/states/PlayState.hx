@@ -2909,23 +2909,6 @@ class PlayState extends MusicBeatState
 								if (!__turboFastPath) __ni++;
 								continue;
 							}
-							// 已剔除音符: 只做廉价的"该恢复了没"检查, 不进完整更新(密集段 2000+ 音符大头在这)。
-							// __back = 判定线到音符的当前距离; 距离仍大于剔除线 = 还该睡; 否则恢复走正常路径。
-							if (daNote.culled)
-							{
-								var __dist:Float = (Conductor.songPosition - daNote.strumTime) * 0.45
-									* (songSpeed / playbackRate) * daNote.multSpeed;
-								if (__dist < 0) __dist = -__dist;
-								if (__dist > (daNote.mustPress ? _cullDistPlayer : _cullDistOpponent)
-									&& Conductor.songPosition <= noteKillOffset + daNote.strumTime)
-								{
-									if (!__turboFastPath) __ni++;
-									continue;
-								}
-								daNote.culled = false;
-								daNote.visible = true;
-								daNote.active = true;
-							}
 							updateDaNote(daNote, fakeCrochet);
 							if (notes.length != __lenBefore) _noteSortNeedsValidation = true;
 							queueNoteForSort(daNote, noteMembers);
